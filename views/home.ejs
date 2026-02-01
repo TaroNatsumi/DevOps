@@ -1,0 +1,71 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+  <%- include('partials/head', { title: 'RoboClub Modules Lending System' }) %>
+  <body>
+    <div class="page">
+      <%- include('partials/header') %>
+      <main class="content content--wide">
+        <section class="hero hero--split">
+          <div class="hero__text">
+            <div class="eyebrow">RoboClub Platform</div>
+            <h1>RoboClub Modules Lending System</h1>
+            <p>
+              Прозрачная система выдачи модулей: студент оформляет заявку, админ
+              подтверждает, а учет обновляется мгновенно.
+            </p>
+            <div class="hero__actions">
+              <a class="button" href="/register">Начать как студент</a>
+              <a class="button button--ghost" href="/admin/login">Войти администратором</a>
+            </div>
+            <div class="hero__stats">
+              <div class="stat-card">
+                <span>Контроль выдачи</span>
+                <strong>Все решения фиксируются</strong>
+              </div>
+              <div class="stat-card">
+                <span>Прозрачность</span>
+                <strong>История заявок под рукой</strong>
+              </div>
+            </div>
+          </div>
+          <div class="hero__panel">
+            <div class="panel panel--glow">
+              <div class="panel__title">Поток заявки</div>
+              <ol class="steps steps--cards">
+                <li><span class="step__badge">1</span> Студент выбирает модули и описывает цель</li>
+                <li><span class="step__badge">2</span> Админ одобряет или отклоняет запрос</li>
+                <li><span class="step__badge">3</span> Выдача фиксируется одним кликом</li>
+              </ol>
+            </div>
+            <div class="panel">
+              <div class="panel__title">Статусы и аудит</div>
+              <p class="muted">На рассмотрении → Одобрено → Выдано. Все действия пишутся в журнал.</p>
+              <div class="tag-list">
+                <span class="tag">На рассмотрении</span>
+                <span class="tag">Одобрено</span>
+                <span class="tag">Отклонено</span>
+                <span class="tag">Выдано</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="grid">
+          <div class="card">
+            <h3>Единая витрина модулей</h3>
+            <p>Актуальные остатки, статусы и быстрый подбор в несколько кликов.</p>
+          </div>
+          <div class="card">
+            <h3>Стандартизированные заявки</h3>
+            <p>Причина обязательна, корректность остатков проверяется автоматически.</p>
+          </div>
+          <div class="card">
+            <h3>Админ‑панель контроля</h3>
+            <p>Фильтры по статусам, фиксация решений и готовность к аудиту.</p>
+          </div>
+        </section>
+      </main>
+      <%- include('partials/footer') %>
+    </div>
+  </body>
+</html>

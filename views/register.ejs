@@ -1,0 +1,170 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+  <%- include('partials/head', { title: 'Регистрация студента' }) %>
+  <body>
+    <div class="page">
+      <%- include('partials/header') %>
+      <main class="content content--center">
+        <div class="auth-card">
+          <div class="auth-card__visual">
+            <div class="auth-card__logo">RoboClub Platform</div>
+            <h2>Создайте аккаунт</h2>
+            <p>Доступ к каталогу и отслеживанию статуса заявок.</p>
+          </div>
+          <div class="auth-card__form">
+            <div class="auth-card__header">
+              <h2>Регистрация</h2>
+              <p class="muted">Заполните данные, чтобы получить доступ к системе.</p>
+            </div>
+            <%- include('partials/flash') %>
+            <form class="form" action="/register" method="POST" enctype="multipart/form-data">
+              <div class="form__row">
+                <label>ФИО</label>
+                <input name="fullName" placeholder="Pulatov Nodir" required />
+              </div>
+              <div class="form__row">
+                <label>Студенческий ID (только цифры)</label>
+                <input name="studentId" inputmode="numeric" pattern="\d+" title="Только цифры" placeholder="230231" required />
+              </div>
+              <div class="form__row">
+                <label>Факультет</label>
+                <input name="faculty" placeholder="Software Developer" required />
+              </div>
+              <div class="form__row">
+                <label>Курс (только цифры)</label>
+                <input name="course" inputmode="numeric" pattern="\d+" title="Только цифры" placeholder="4" required />
+              </div>
+              <div class="form__row">
+                <label>Группа (формат 22-301)</label>
+                <input name="group" inputmode="numeric" pattern="\d{2}-\d{3}" title="Формат 22-301" placeholder="22-301" required />
+              </div>
+              <div class="form__row">
+                <label>Телефон (формат +998-00-000-00-00)</label>
+                <input name="phone" inputmode="numeric" pattern="\+998-\d{2}-\d{3}-\d{2}-\d{2}" title="Формат +998-00-000-00-00" placeholder="+998-90-123-45-67" required />
+              </div>
+              <div class="form__row">
+                <label>Фото (опционально)</label>
+                <input type="file" name="photo" accept="image/*" />
+              </div>
+              <div class="form__row">
+                <label>Капча</label>
+                <div class="captcha-row">
+                  <img id="captchaImage" src="/captcha.svg" alt="captcha" />
+                  <button class="button button--ghost button--small" type="button" id="refreshCaptcha">Обновить</button>
+                </div>
+                <div class="inline-fields">
+                  <input name="captcha" inputmode="numeric" pattern="\d+" title="Только цифры" placeholder="Введите код" required />
+                  <button class="button button--secondary button--small" type="button" id="verifyCaptcha">Подтвердить</button>
+                </div>
+                <div class="helper" id="captchaStatus"></div>
+              </div>
+              <div class="form__row">
+                <label>Пароль</label>
+                <input type="password" name="password" required />
+              </div>
+              <div class="form__row">
+                <label>Повтор пароля</label>
+                <input type="password" name="passwordConfirm" required />
+              </div>
+              <button class="button" type="submit">Зарегистрироваться</button>
+            </form>
+          </div>
+        </div>
+      </main>
+      <%- include('partials/footer') %>
+    </div>
+    <script>
+      (() => {
+        const captchaImage = document.getElementById("captchaImage");
+        const refreshBtn = document.getElementById("refreshCaptcha");
+        const captchaInput = document.querySelector("input[name='captcha']");
+        const captchaVerifyBtn = document.getElementById("verifyCaptcha");
+        const captchaStatusEl = document.getElementById("captchaStatus");
+        const groupInput = document.querySelector("input[name='group']");
+        const studentIdInput = document.querySelector("input[name='studentId']");
+        const courseInput = document.querySelector("input[name='course']");
+        const phoneInput = document.querySelector("input[name='phone']");
+
+        const digitsOnly = (value) => value.replace(/\D/g, "");
+
+        const formatGroup = (value) => {
+          const digits = digitsOnly(value).slice(0, 5);
+          if (digits.length <= 2) return digits;
+          return `${digits.slice(0, 2)}-${digits.slice(2)}`;
+        };
+
+        const formatUzPhone = (value) => {
+          const digits = digitsOnly(value);
+          const trimmed = digits.startsWith("998") ? digits.slice(3) : digits.slice(0, 9);
+          const country = "998";
+          const part1 = trimmed.slice(0, 2);
+          const part2 = trimmed.slice(2, 5);
+          const part3 = trimmed.slice(5, 7);
+          const part4 = trimmed.slice(7, 9);
+          let result = `+${country}`;
+          if (part1) result += `-${part1}`;
+          if (part2) result += `-${part2}`;
+          if (part3) result += `-${part3}`;
+          if (part4) result += `-${part4}`;
+          return result;
+        };
+
+        const refreshCaptcha = () => {
+          if (captchaImage) {
+            captchaImage.src = `/captcha.svg?ts=${Date.now()}`;
+          }
+        };
+
+        const setHelper = (el, message, isError) => {
+          if (!el) return;
+          el.textContent = message || "";
+          el.classList.toggle("helper--error", !!isError);
+        };
+
+        refreshBtn?.addEventListener("click", refreshCaptcha);
+        captchaImage?.addEventListener("click", refreshCaptcha);
+
+        groupInput?.addEventListener("input", () => {
+          groupInput.value = formatGroup(groupInput.value);
+        });
+
+        studentIdInput?.addEventListener("input", () => {
+          studentIdInput.value = digitsOnly(studentIdInput.value);
+        });
+
+        courseInput?.addEventListener("input", () => {
+          courseInput.value = digitsOnly(courseInput.value);
+        });
+
+        phoneInput?.addEventListener("input", () => {
+          phoneInput.value = formatUzPhone(phoneInput.value);
+        });
+
+        captchaVerifyBtn?.addEventListener("click", async () => {
+          if (!captchaInput) return;
+          setHelper(captchaStatusEl, "Проверка...", false);
+
+          try {
+            const res = await fetch("/captcha/verify", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/x-www-form-urlencoded"
+              },
+              body: new URLSearchParams({
+                captcha: captchaInput.value
+              })
+            });
+            const data = await res.json();
+            setHelper(captchaStatusEl, data.message || "Готово.", !res.ok);
+            if (!res.ok) {
+              refreshCaptcha();
+            }
+          } catch (err) {
+            setHelper(captchaStatusEl, "Ошибка проверки капчи.", true);
+            refreshCaptcha();
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

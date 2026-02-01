@@ -1,0 +1,52 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+  <%- include('partials/head', { title: 'Мои заявки' }) %>
+  <body>
+    <div class="page">
+      <%- include('partials/header') %>
+      <main class="content">
+        <div class="content__header">
+          <div>
+            <h2>Мои заявки</h2>
+            <div class="meta">История запросов и их статусы</div>
+          </div>
+        </div>
+        <%- include('partials/flash') %>
+
+        <% if (!requests.length) { %>
+          <div class="empty">
+            <p>Заявок пока нет. Создайте заявку из корзины.</p>
+            <a class="button button--ghost" href="/catalog">Перейти в каталог</a>
+          </div>
+        <% } else { %>
+          <section class="panel">
+            <div class="panel__title">История заявок</div>
+            <div class="table">
+              <div class="table__row table__row--head">
+                <div>Номер</div>
+                <div>Дата</div>
+                <div>Статус</div>
+                <div></div>
+              </div>
+              <% requests.forEach(request => { %>
+                <div class="table__row">
+                  <div><strong><%= request.request_number %></strong></div>
+                  <div><%= formatDate(request.created_at) %></div>
+                  <div>
+                    <span class="badge <%= statusClasses[request.status] %>">
+                      <%= statusLabels[request.status] %>
+                    </span>
+                  </div>
+                  <div>
+                    <a class="button button--ghost button--small" href="/requests/<%= request.id %>">Детали</a>
+                  </div>
+                </div>
+              <% }) %>
+            </div>
+          </section>
+        <% } %>
+      </main>
+      <%- include('partials/footer') %>
+    </div>
+  </body>
+</html>

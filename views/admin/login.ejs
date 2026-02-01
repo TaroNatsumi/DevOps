@@ -1,0 +1,37 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+  <%- include('../partials/head', { title: 'Вход администратора' }) %>
+  <body>
+    <div class="page">
+      <%- include('../partials/header') %>
+      <main class="content content--center">
+        <div class="auth-card">
+          <div class="auth-card__visual auth-card__visual--admin">
+            <div class="auth-card__logo">RoboClub Platform</div>
+            <h2>Админ доступ</h2>
+            <p>Подтверждение заявок и выдачи модулей.</p>
+          </div>
+          <div class="auth-card__form">
+            <div class="auth-card__header">
+              <h2>Вход администратора</h2>
+              <p class="muted">Доступ только для сотрудников.</p>
+            </div>
+            <%- include('../partials/flash') %>
+            <form class="form" action="/admin/login" method="POST">
+              <div class="form__row">
+                <label>Логин</label>
+                <input name="username" required />
+              </div>
+              <div class="form__row">
+                <label>Пароль</label>
+                <input type="password" name="password" required />
+              </div>
+              <button class="button" type="submit">Войти</button>
+            </form>
+          </div>
+        </div>
+      </main>
+      <%- include('../partials/footer') %>
+    </div>
+  </body>
+</html>

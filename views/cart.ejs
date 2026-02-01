@@ -1,0 +1,112 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+  <%- include('partials/head', { title: 'Корзина' }) %>
+  <body>
+    <div class="page">
+      <%- include('partials/header') %>
+      <main class="content content--wide">
+        <div class="content__header">
+          <div>
+            <h2>Корзина</h2>
+            <div class="meta">Проверьте количество и укажите цель использования</div>
+          </div>
+        </div>
+        <%- include('partials/flash') %>
+
+        <% if (!cartItems.length) { %>
+          <div class="empty">
+            <p>Корзина пуста. Перейдите в каталог и добавьте модули.</p>
+            <a class="button button--ghost" href="/catalog">В каталог</a>
+          </div>
+        <% } else { %>
+          <div class="cart-layout">
+            <section class="panel panel--wide">
+              <div class="panel__title">Позиции в заявке</div>
+              <div class="table">
+                <div class="table__row table__row--head">
+                  <div>Модуль</div>
+                  <div>Остаток</div>
+                  <div>Количество</div>
+                  <div></div>
+                </div>
+                <% cartItems.forEach(item => { %>
+                  <div class="table__row">
+                    <div>
+                      <strong><%= item.name %></strong>
+                      <div class="muted"><%= item.description %></div>
+                    </div>
+                    <div><%= item.available_qty %></div>
+                    <div>
+                      <form class="inline-form" action="/cart/update" method="POST">
+                        <input type="hidden" name="moduleId" value="<%= item.id %>" />
+                        <input type="number" min="0" max="<%= item.available_qty %>" name="qty" value="<%= item.qty %>" data-qty-input="<%= item.id %>" />
+                        <button class="button button--small" type="submit">Обновить</button>
+                      </form>
+                    </div>
+                    <div>
+                      <form class="inline-form" action="/cart/remove" method="POST">
+                        <input type="hidden" name="moduleId" value="<%= item.id %>" />
+                        <button class="button button--ghost button--small" type="submit">Удалить</button>
+                      </form>
+                    </div>
+                  </div>
+                <% }) %>
+              </div>
+            </section>
+
+            <aside class="panel panel--details">
+              <div class="panel__title">Причина / проект</div>
+              <form class="form" id="requestForm" action="/requests" method="POST">
+                <div class="form__row">
+                  <label>Для чего нужны модули</label>
+                  <textarea name="reason" rows="4" required placeholder="Опишите проект и цель"></textarea>
+                </div>
+                <div class="form__hidden">
+                  <% cartItems.forEach(item => { %>
+                    <input type="hidden" name="qty_<%= item.id %>" value="<%= item.qty %>" data-qty-hidden="<%= item.id %>" />
+                  <% }) %>
+                </div>
+                <button class="button" type="submit">Отправить на одобрение</button>
+              </form>
+              <div class="panel__note">
+                Причина обязательна. После отправки заявку нельзя изменять.
+              </div>
+            </aside>
+          </div>
+        <% } %>
+      </main>
+      <%- include('partials/footer') %>
+    </div>
+      <script>
+        (function () {
+          const form = document.getElementById("requestForm");
+          if (!form) return;
+
+          const qtyInputs = document.querySelectorAll("[data-qty-input]");
+          const hiddenInputs = document.querySelectorAll("[data-qty-hidden]");
+          const hiddenMap = {};
+
+          hiddenInputs.forEach((input) => {
+            hiddenMap[input.getAttribute("data-qty-hidden")] = input;
+          });
+
+          const sync = () => {
+            qtyInputs.forEach((input) => {
+              const id = input.getAttribute("data-qty-input");
+              if (hiddenMap[id]) {
+                hiddenMap[id].value = input.value;
+              }
+            });
+          };
+
+          qtyInputs.forEach((input) => {
+            input.addEventListener("input", sync);
+            input.addEventListener("change", sync);
+          });
+
+          form.addEventListener("submit", sync);
+          sync();
+        })();
+      </script>
+  </body>
+</html>

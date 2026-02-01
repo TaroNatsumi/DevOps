@@ -1,0 +1,70 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+  <%- include('partials/head', { title: 'Детали заявки' }) %>
+  <body>
+    <div class="page">
+      <%- include('partials/header') %>
+      <main class="content">
+        <div class="content__header">
+          <div>
+            <h2>Заявка <%= request.request_number %></h2>
+            <div class="meta">Создана: <%= formatDate(request.created_at) %></div>
+          </div>
+          <span class="badge <%= statusClasses[request.status] %>">
+            <%= statusLabels[request.status] %>
+          </span>
+        </div>
+        <% const totalQty = request.items.reduce((sum, item) => sum + item.qty, 0); %>
+
+        <section class="panel">
+          <div class="panel__title">Причина / цель</div>
+          <p><%= request.reason_text %></p>
+        </section>
+
+        <section class="panel">
+          <div class="panel__title">Модули</div>
+          <div class="meta">Итого модулей: <strong><%= totalQty %></strong></div>
+          <div class="table">
+            <div class="table__row table__row--head">
+              <div>Модуль</div>
+              <div>Количество</div>
+            </div>
+            <% request.items.forEach(item => { %>
+              <div class="table__row">
+                <div><strong><%= item.name %></strong></div>
+                <div><%= item.qty %></div>
+              </div>
+            <% }) %>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel__title">Решение</div>
+          <div class="info-grid">
+            <div>
+              <div class="muted">Статус</div>
+              <div><%= statusLabels[request.status] %></div>
+            </div>
+            <div>
+              <div class="muted">Решение от</div>
+              <div><%= formatDate(request.decided_at) %></div>
+            </div>
+            <div>
+              <div class="muted">Выдано</div>
+              <div><%= formatDate(request.issued_at) %></div>
+            </div>
+            <div>
+              <div class="muted">Возвращено</div>
+              <div><%= formatDate(request.returned_at) %></div>
+            </div>
+            <div>
+              <div class="muted">Причина отказа</div>
+              <div><%= request.reject_reason || '—' %></div>
+            </div>
+          </div>
+        </section>
+      </main>
+      <%- include('partials/footer') %>
+    </div>
+  </body>
+</html>

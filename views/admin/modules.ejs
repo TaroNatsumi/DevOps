@@ -1,0 +1,83 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+  <%- include('../partials/head', { title: 'Каталог модулей' }) %>
+  <body>
+    <div class="page">
+      <%- include('../partials/header') %>
+      <main class="content content--wide">
+        <div class="content__header">
+          <div>
+            <h2>Управление каталогом</h2>
+            <div class="meta">Добавляйте новые модули и обновляйте остатки</div>
+          </div>
+        </div>
+        <%- include('../partials/flash') %>
+
+        <section class="panel">
+          <div class="panel__title">Добавить модуль</div>
+          <form class="form" action="/admin/modules/create" method="POST">
+            <div class="form__row">
+              <label>Название</label>
+              <input name="name" required />
+            </div>
+            <div class="form__row">
+              <label>Описание</label>
+              <input name="description" />
+            </div>
+            <div class="form__row">
+              <label>Доступное количество</label>
+              <input type="number" min="0" name="availableQty" value="0" required />
+            </div>
+            <div class="form__row form__row--inline">
+              <label class="check">
+                <input type="checkbox" name="isActive" checked /> Активен
+              </label>
+            </div>
+            <button class="button" type="submit">Добавить</button>
+          </form>
+        </section>
+
+        <section class="panel">
+          <div class="panel__title">Текущие модули</div>
+          <div class="table">
+            <div class="table__row table__row--head">
+              <div>Название</div>
+              <div>Количество</div>
+              <div>Статус</div>
+              <div></div>
+            </div>
+            <% modules.forEach(module => { %>
+              <div class="table__row">
+                <div>
+                  <strong><%= module.name %></strong>
+                  <div class="muted"><%= module.description %></div>
+                </div>
+                <div><%= module.available_qty %></div>
+                <div>
+                  <span class="badge <%= module.is_active ? 'badge--available' : 'badge--rejected' %>">
+                    <%= module.is_active ? 'Активен' : 'Отключен' %>
+                  </span>
+                </div>
+                <div>
+                  <details class="details">
+                    <summary>Редактировать</summary>
+                    <form class="form form--compact" action="/admin/modules/<%= module.id %>/update" method="POST">
+                      <input name="name" value="<%= module.name %>" required />
+                      <input name="description" value="<%= module.description %>" />
+                      <input type="number" min="0" name="availableQty" value="<%= module.available_qty %>" required />
+                      <label class="check">
+                        <input type="checkbox" name="isActive" <%= module.is_active ? 'checked' : '' %> /> Активен
+                      </label>
+                      <button class="button button--small" type="submit">Сохранить</button>
+                    </form>
+                  </details>
+                </div>
+              </div>
+            <% }) %>
+          </div>
+        </section>
+      </main>
+      <%- include('../partials/footer') %>
+    </div>
+  </body>
+</html>

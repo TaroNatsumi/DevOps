@@ -1,0 +1,86 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+  <%- include('partials/head', { title: 'Каталог модулей' }) %>
+  <body>
+    <div class="page">
+      <%- include('partials/header') %>
+      <main class="content content--wide">
+        <div class="content__header">
+          <div>
+            <h2>Каталог модулей</h2>
+            <div class="meta">Актуальные остатки и статус доступности</div>
+          </div>
+          <div class="meta">Найдено позиций: <strong><%= modules.length %></strong></div>
+        </div>
+        <%- include('partials/flash') %>
+
+        <% const cartSize = Object.keys(cart || {}).length; %>
+        <div class="catalog-layout">
+          <aside class="panel panel--sidebar">
+            <div class="panel__title">Фильтры</div>
+            <form class="filters-form" action="/catalog" method="GET">
+              <div class="filter-group">
+                <label class="field-label" for="catalogSearch">Поиск</label>
+                <input id="catalogSearch" type="text" name="q" placeholder="Название или описание" value="<%= filters?.q || '' %>" />
+              </div>
+              <div class="filter-group">
+                <label class="check">
+                  <input type="checkbox" name="inStock" value="1" <%= filters?.inStock ? 'checked' : '' %> />
+                  Только в наличии
+                </label>
+              </div>
+              <div class="filter-actions">
+                <button class="button button--small" type="submit">Применить</button>
+                <a class="button button--ghost button--small" href="/catalog">Сбросить</a>
+              </div>
+            </form>
+          </aside>
+
+          <section class="catalog-main">
+            <div class="grid grid--modules">
+              <% modules.forEach(module => { %>
+                <div class="card module">
+                  <div class="module__media">
+                    <span class="module__tag">RoboClub Module</span>
+                  </div>
+                  <div class="module__header">
+                    <h3><%= module.name %></h3>
+                    <span class="badge <%= module.available_qty > 0 ? 'badge--available' : 'badge--unavailable' %>">
+                      <%= module.available_qty > 0 ? 'Доступен' : 'Нет' %>
+                    </span>
+                  </div>
+                  <p class="module__desc"><%= module.description %></p>
+                  <div class="module__meta">Остаток: <strong><%= module.available_qty %></strong></div>
+                  <form class="module__form" action="/cart/add" method="POST">
+                    <input type="hidden" name="moduleId" value="<%= module.id %>" />
+                    <input type="number" min="1" max="<%= module.available_qty %>" name="qty" value="1" <%= module.available_qty === 0 ? 'disabled' : '' %> />
+                    <button class="button button--small" type="submit" <%= module.available_qty === 0 ? 'disabled' : '' %>>В корзину</button>
+                  </form>
+                </div>
+              <% }) %>
+            </div>
+          </section>
+
+          <aside class="panel panel--details">
+            <div class="panel__title">Быстрый обзор</div>
+            <div class="stat-stack">
+              <div class="stat-card">
+                <span>Позиции в корзине</span>
+                <strong><%= cartSize %></strong>
+              </div>
+              <div class="stat-card">
+                <span>Проверка остатков</span>
+                <strong>Автоматически</strong>
+              </div>
+            </div>
+            <a class="button button--ghost" href="/cart">Перейти в корзину</a>
+            <div class="panel__note">
+              Добавьте модули и отправьте заявку на одобрение.
+            </div>
+          </aside>
+        </div>
+      </main>
+      <%- include('partials/footer') %>
+    </div>
+  </body>
+</html>
