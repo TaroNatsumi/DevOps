@@ -1,5 +1,5 @@
-﻿<!DOCTYPE html>
-<html lang="ru">
+<!DOCTYPE html>
+<html lang="en">
   <%- include('partials/head', { title: 'RoboClub Modules Lending System' }) %>
   <body>
     <div class="page">
@@ -10,41 +10,40 @@
             <div class="eyebrow">RoboClub Platform</div>
             <h1>RoboClub Modules Lending System</h1>
             <p>
-              Прозрачная система выдачи модулей: студент оформляет заявку, админ
-              подтверждает, а учет обновляется мгновенно.
+              Transparent module lending: students submit requests, admins approve, and stock updates instantly.
             </p>
             <div class="hero__actions">
-              <a class="button" href="/register">Начать как студент</a>
-              <a class="button button--ghost" href="/admin/login">Войти администратором</a>
+              <a class="button" href="/register">Start as student</a>
+              <a class="button button--ghost" href="/admin/login">Admin login</a>
             </div>
             <div class="hero__stats">
               <div class="stat-card">
-                <span>Контроль выдачи</span>
-                <strong>Все решения фиксируются</strong>
+                <span>Issuance control</span>
+                <strong>All decisions are recorded</strong>
               </div>
               <div class="stat-card">
-                <span>Прозрачность</span>
-                <strong>История заявок под рукой</strong>
+                <span>Transparency</span>
+                <strong>Request history at hand</strong>
               </div>
             </div>
           </div>
           <div class="hero__panel">
             <div class="panel panel--glow">
-              <div class="panel__title">Поток заявки</div>
+              <div class="panel__title">Request flow</div>
               <ol class="steps steps--cards">
-                <li><span class="step__badge">1</span> Студент выбирает модули и описывает цель</li>
-                <li><span class="step__badge">2</span> Админ одобряет или отклоняет запрос</li>
-                <li><span class="step__badge">3</span> Выдача фиксируется одним кликом</li>
+                <li><span class="step__badge">1</span> Student selects modules and describes the purpose</li>
+                <li><span class="step__badge">2</span> Admin approves or rejects the request</li>
+                <li><span class="step__badge">3</span> Issuance is recorded with one click</li>
               </ol>
             </div>
             <div class="panel">
-              <div class="panel__title">Статусы и аудит</div>
-              <p class="muted">На рассмотрении → Одобрено → Выдано. Все действия пишутся в журнал.</p>
+              <div class="panel__title">Statuses and audit</div>
+              <p class="muted">Pending > Approved > Issued. All actions are logged.</p>
               <div class="tag-list">
-                <span class="tag">На рассмотрении</span>
-                <span class="tag">Одобрено</span>
-                <span class="tag">Отклонено</span>
-                <span class="tag">Выдано</span>
+                <span class="tag">Pending</span>
+                <span class="tag">Approved</span>
+                <span class="tag">Rejected</span>
+                <span class="tag">Issued</span>
               </div>
             </div>
           </div>
@@ -52,16 +51,16 @@
 
         <section class="grid">
           <div class="card">
-            <h3>Единая витрина модулей</h3>
-            <p>Актуальные остатки, статусы и быстрый подбор в несколько кликов.</p>
+            <h3>Unified modules showcase</h3>
+            <p>Live stock, statuses, and quick selection in a few clicks.</p>
           </div>
           <div class="card">
-            <h3>Стандартизированные заявки</h3>
-            <p>Причина обязательна, корректность остатков проверяется автоматически.</p>
+            <h3>Standardized requests</h3>
+            <p>Reason is required; stock is validated automatically.</p>
           </div>
           <div class="card">
-            <h3>Админ‑панель контроля</h3>
-            <p>Фильтры по статусам, фиксация решений и готовность к аудиту.</p>
+            <h3>Admin control panel</h3>
+            <p>Status filters, decision logging, and audit readiness.</p>
           </div>
         </section>
       </main>

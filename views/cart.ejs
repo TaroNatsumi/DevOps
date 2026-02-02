@@ -1,14 +1,14 @@
-﻿<!DOCTYPE html>
-<html lang="ru">
-  <%- include('partials/head', { title: 'Корзина' }) %>
+<!DOCTYPE html>
+<html lang="en">
+  <%- include('partials/head', { title: 'Cart' }) %>
   <body>
     <div class="page">
       <%- include('partials/header') %>
       <main class="content content--wide">
         <div class="content__header">
           <div>
-            <h2>Корзина</h2>
-            <div class="meta">Проверьте количество и укажите цель использования</div>
+            <h2>Cart</h2>
+            <div class="meta">Check quantities and specify the purpose</div>
           </div>
         </div>
         <%- include('partials/flash') %>
@@ -16,25 +16,25 @@
 
         <% if (!cartItems.length) { %>
           <div class="empty">
-            <p>Корзина пуста. Перейдите в каталог и добавьте модули.</p>
-            <a class="button button--ghost" href="/catalog">В каталог</a>
+            <p>Your cart is empty. Go to the catalog and add modules.</p>
+            <a class="button button--ghost" href="/catalog">To catalog</a>
           </div>
         <% } else { %>
           <% const totalCost = cartItems.reduce((sum, item) => sum + Number(item.price || 0) * item.qty, 0); %>
           <div id="cartEmptyState" class="empty" style="display:none;">
-            <p>Корзина пуста. Перейдите в каталог и добавьте модули.</p>
-            <a class="button button--ghost" href="/catalog">В каталог</a>
+            <p>Your cart is empty. Go to the catalog and add modules.</p>
+            <a class="button button--ghost" href="/catalog">To catalog</a>
           </div>
           <div class="cart-layout">
             <section class="panel panel--wide">
-              <div class="panel__title">Позиции в заявке</div>
+              <div class="panel__title">Request items</div>
               <div class="table">
                 <div class="table__row table__row--head">
-                  <div>Модуль</div>
-                  <div>Компенсация при поломке</div>
-                  <div>Остаток</div>
-                  <div>Количество</div>
-                  <div>Итого</div>
+                  <div>Module</div>
+                  <div>Damage compensation</div>
+                  <div>Stock</div>
+                  <div>Quantity</div>
+                  <div>Total</div>
                   <div></div>
                 </div>
                 <% cartItems.forEach(item => { %>
@@ -49,14 +49,14 @@
                       <form class="inline-form" action="/cart/update" method="POST" data-cart-update>
                         <input type="hidden" name="moduleId" value="<%= item.id %>" />
                         <input type="number" min="0" max="<%= item.available_qty %>" name="qty" value="<%= item.qty %>" data-qty-input="<%= item.id %>" />
-                        <button class="button button--small" type="submit">Обновить</button>
+                        <button class="button button--small" type="submit">Update</button>
                       </form>
                     </div>
                     <div data-row-total><strong><%= formatMoney((item.price || 0) * item.qty) %></strong></div>
                     <div>
                       <form class="inline-form" action="/cart/remove" method="POST" data-cart-remove>
                         <input type="hidden" name="moduleId" value="<%= item.id %>" />
-                        <button class="button button--ghost button--small" type="submit">Удалить</button>
+                        <button class="button button--ghost button--small" type="submit">Remove</button>
                       </form>
                     </div>
                   </div>
@@ -65,17 +65,17 @@
             </section>
 
             <aside class="panel panel--details">
-              <div class="panel__title">Причина / проект</div>
+              <div class="panel__title">Reason / project</div>
               <form class="form" id="requestForm" action="/requests" method="POST">
                 <div class="form__row">
-                  <label>Для чего нужны модули</label>
-                  <textarea name="reason" rows="4" required placeholder="Опишите проект и цель"></textarea>
+                  <label>Why do you need the modules</label>
+                  <textarea name="reason" rows="4" required placeholder="Describe the project and purpose"></textarea>
                 </div>
                 <div class="form__row">
                   <label class="check policy-check">
                     <input type="checkbox" name="policyAccepted" value="1" required />
-                    Я ознакомлен(а) с <a href="/policy" target="_blank" rel="noopener">политикой ответственности</a> и понимаю,
-                    что при поломке или утере должен(на) оплатить компенсацию.
+                    I have read the <a href="/policy" target="_blank" rel="noopener">responsibility policy</a> and understand
+                    that I must pay the compensation if a module is damaged or lost.
                   </label>
                 </div>
                 <div class="form__hidden">
@@ -83,14 +83,14 @@
                     <input type="hidden" name="qty_<%= item.id %>" value="<%= item.qty %>" data-qty-hidden="<%= item.id %>" />
                   <% }) %>
                 </div>
-                <button class="button" type="submit">Отправить на одобрение</button>
+                <button class="button" type="submit">Submit for approval</button>
               </form>
               <div class="panel__note">
-                Причина обязательна. После отправки заявку нельзя изменять.
+                Reason is required. After submission the request cannot be changed.
               </div>
               <div class="panel__note">
-                Сумма к оплате при поломке: <strong id="cartTotalCost"><%= formatMoney(totalCost) %></strong>.
-                Если модуль поврежден или утерян, студент компенсирует указанную сумму.
+                Damage payment total: <strong id="cartTotalCost"><%= formatMoney(totalCost) %></strong>.
+                If a module is damaged or lost, the student compensates the stated amount.
               </div>
             </aside>
           </div>
@@ -189,10 +189,10 @@
             });
             const data = await response.json();
             if (!response.ok || !data.ok) {
-              showFlash("error", data.message || "Ошибка обновления корзины.");
+              showFlash("error", data.message || "Failed to update cart.");
               return;
             }
-            showFlash("success", data.message || "Корзина обновлена.");
+            showFlash("success", data.message || "Cart updated.");
             handleCartResponse(data);
           };
 

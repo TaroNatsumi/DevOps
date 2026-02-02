@@ -1,39 +1,39 @@
-﻿<!DOCTYPE html>
-<html lang="ru">
-  <%- include('partials/head', { title: 'Каталог модулей' }) %>
+<!DOCTYPE html>
+<html lang="en">
+  <%- include('partials/head', { title: 'Modules catalog' }) %>
   <body>
     <div class="page">
       <%- include('partials/header') %>
       <main class="content content--wide">
         <div class="content__header">
           <div>
-            <h2>Каталог модулей</h2>
-            <div class="meta">Актуальные остатки и статус доступности</div>
+            <h2>Modules catalog</h2>
+            <div class="meta">Live stock and availability status</div>
           </div>
-          <div class="meta">Найдено позиций: <strong><%= modules.length %></strong></div>
+          <div class="meta">Items found: <strong><%= modules.length %></strong></div>
         </div>
         <%- include('partials/flash') %>
 
         <% const cartSize = Object.keys(cart || {}).length; %>
         <div class="catalog-layout">
           <aside class="panel panel--sidebar">
-            <div class="panel__title">Фильтры</div>
+            <div class="panel__title">Filters</div>
             <form class="filters-form" action="/catalog" method="GET">
               <div class="filter-group">
-                <label class="field-label" for="catalogSearch">Поиск</label>
-                <input id="catalogSearch" type="text" name="q" placeholder="Название или описание" value="<%= filters?.q || '' %>" />
+                <label class="field-label" for="catalogSearch">Search</label>
+                <input id="catalogSearch" type="text" name="q" placeholder="Name or description" value="<%= filters?.q || '' %>" />
               </div>
               <div class="filter-group">
-                <label class="field-label">Цена, сум</label>
+                <label class="field-label">Price, UZS</label>
                 <div class="inline-fields">
-                  <input type="number" min="0" name="minPrice" placeholder="от" value="<%= filters?.minPrice || '' %>" />
-                  <input type="number" min="0" name="maxPrice" placeholder="до" value="<%= filters?.maxPrice || '' %>" />
+                  <input type="number" min="0" name="minPrice" placeholder="from" value="<%= filters?.minPrice || '' %>" />
+                  <input type="number" min="0" name="maxPrice" placeholder="to" value="<%= filters?.maxPrice || '' %>" />
                 </div>
               </div>
               <div class="filter-group">
-                <label class="field-label">Категория</label>
+                <label class="field-label">Category</label>
                 <select name="category">
-                  <option value="all" <%= filters?.category === 'all' ? 'selected' : '' %>>Все</option>
+                  <option value="all" <%= filters?.category === 'all' ? 'selected' : '' %>>All</option>
                   <% (categories || []).forEach(cat => { %>
                     <option value="<%= cat %>" <%= filters?.category === cat ? 'selected' : '' %>><%= cat %></option>
                   <% }) %>
@@ -42,21 +42,21 @@
               <div class="filter-group">
                 <label class="check">
                   <input type="checkbox" name="inStock" value="1" <%= filters?.inStock ? 'checked' : '' %> />
-                  Только в наличии
+                  In stock only
                 </label>
               </div>
               <div class="filter-group">
-                <label class="field-label">Сортировка</label>
+                <label class="field-label">Sort</label>
                 <select name="sort">
-                  <option value="name" <%= filters?.sort === 'name' ? 'selected' : '' %>>По названию</option>
-                  <option value="priceAsc" <%= filters?.sort === 'priceAsc' ? 'selected' : '' %>>Цена ↑</option>
-                  <option value="priceDesc" <%= filters?.sort === 'priceDesc' ? 'selected' : '' %>>Цена ↓</option>
-                  <option value="stockDesc" <%= filters?.sort === 'stockDesc' ? 'selected' : '' %>>Остаток ↓</option>
+                  <option value="name" <%= filters?.sort === 'name' ? 'selected' : '' %>>By name</option>
+                  <option value="priceAsc" <%= filters?.sort === 'priceAsc' ? 'selected' : '' %>>Price ^</option>
+                  <option value="priceDesc" <%= filters?.sort === 'priceDesc' ? 'selected' : '' %>>Price v</option>
+                  <option value="stockDesc" <%= filters?.sort === 'stockDesc' ? 'selected' : '' %>>Stock v</option>
                 </select>
               </div>
               <div class="filter-actions">
-                <button class="button button--small" type="submit">Применить</button>
-                <a class="button button--ghost button--small" href="/catalog">Сбросить</a>
+                <button class="button button--small" type="submit">Apply</button>
+                <a class="button button--ghost button--small" href="/catalog">Reset</a>
               </div>
             </form>
           </aside>
@@ -71,19 +71,19 @@
                   <div class="module__header">
                     <h3><%= module.name %></h3>
                     <span class="badge <%= module.available_qty > 0 ? 'badge--available' : 'badge--unavailable' %>">
-                      <%= module.available_qty > 0 ? 'Доступен' : 'Нет' %>
+                      <%= module.available_qty > 0 ? 'Available' : 'Unavailable' %>
                     </span>
                   </div>
                   <% if (module.category) { %>
-                    <div class="module__meta">Категория: <strong><%= module.category %></strong></div>
+                    <div class="module__meta">Category: <strong><%= module.category %></strong></div>
                   <% } %>
                   <p class="module__desc"><%= module.description %></p>
-                  <div class="module__meta">Остаток: <strong><%= module.available_qty %></strong></div>
-                  <div class="module__price">Компенсация при поломке (к оплате): <strong><%= formatMoney(module.price || 0) %></strong></div>
+                  <div class="module__meta">Stock: <strong><%= module.available_qty %></strong></div>
+                  <div class="module__price">Damage compensation (payable): <strong><%= formatMoney(module.price || 0) %></strong></div>
                   <form class="module__form" action="/cart/add" method="POST">
                     <input type="hidden" name="moduleId" value="<%= module.id %>" />
                     <input type="number" min="1" max="<%= module.available_qty %>" name="qty" value="1" <%= module.available_qty === 0 ? 'disabled' : '' %> />
-                    <button class="button button--small" type="submit" <%= module.available_qty === 0 ? 'disabled' : '' %>>В корзину</button>
+                    <button class="button button--small" type="submit" <%= module.available_qty === 0 ? 'disabled' : '' %>>Add to cart</button>
                   </form>
                 </div>
               <% }) %>
@@ -91,20 +91,20 @@
           </section>
 
           <aside class="panel panel--details">
-            <div class="panel__title">Быстрый обзор</div>
+            <div class="panel__title">Quick summary</div>
             <div class="stat-stack">
               <div class="stat-card">
-                <span>Позиции в корзине</span>
+                <span>Items in cart</span>
                 <strong><%= cartSize %></strong>
               </div>
               <div class="stat-card">
-                <span>Проверка остатков</span>
-                <strong>Автоматически</strong>
+                <span>Stock check</span>
+                <strong>Automatic</strong>
               </div>
             </div>
-            <a class="button button--ghost" href="/cart">Перейти в корзину</a>
+            <a class="button button--ghost" href="/cart">Go to cart</a>
             <div class="panel__note">
-              Добавьте модули и отправьте заявку на одобрение.
+              Add modules and submit a request for approval.
             </div>
           </aside>
         </div>

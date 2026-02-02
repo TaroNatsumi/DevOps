@@ -1,6 +1,6 @@
-﻿<!DOCTYPE html>
-<html lang="ru">
-  <%- include('partials/head', { title: 'Регистрация студента' }) %>
+<!DOCTYPE html>
+<html lang="en">
+  <%- include('partials/head', { title: 'Student registration' }) %>
   <body>
     <div class="page">
       <%- include('partials/header') %>
@@ -8,72 +8,72 @@
         <div class="auth-card">
           <div class="auth-card__visual">
             <div class="auth-card__logo">RoboClub Platform</div>
-            <h2>Создайте аккаунт</h2>
-            <p>Доступ к каталогу и отслеживанию статуса заявок.</p>
+            <h2>Create an account</h2>
+            <p>Access to the catalog and request status tracking.</p>
           </div>
           <div class="auth-card__form">
             <div class="auth-card__header">
-              <h2>Регистрация</h2>
-              <p class="muted">Заполните данные, чтобы получить доступ к системе.</p>
+              <h2>Registration</h2>
+              <p class="muted">Fill in your details to get access.</p>
             </div>
             <%- include('partials/flash') %>
             <form class="form" action="/register" method="POST" enctype="multipart/form-data">
               <div class="form__row">
-                <label>ФИО</label>
+                <label>Full name</label>
                 <input name="fullName" placeholder="Pulatov Nodir" required />
               </div>
               <div class="form__row">
-                <label>Студенческий ID (только цифры)</label>
-                <input name="studentId" inputmode="numeric" pattern="\d+" title="Только цифры" placeholder="230231" required />
+                <label>Student ID (digits only)</label>
+                <input name="studentId" inputmode="numeric" pattern="\d+" title="Digits only" placeholder="230231" required />
               </div>
               <div class="form__row">
-                <label>Факультет</label>
+                <label>Faculty</label>
                 <input name="faculty" placeholder="Software Developer" required />
               </div>
               <div class="form__row">
-                <label>Курс (только цифры)</label>
-                <input name="course" inputmode="numeric" pattern="\d+" title="Только цифры" placeholder="4" required />
+                <label>Course (digits only)</label>
+                <input name="course" inputmode="numeric" pattern="\d+" title="Digits only" placeholder="4" required />
               </div>
               <div class="form__row">
-                <label>Группа (формат 22-301)</label>
-                <input name="group" inputmode="numeric" pattern="\d{2}-\d{3}" title="Формат 22-301" placeholder="22-301" required />
+                <label>Group (format 22-301)</label>
+                <input name="group" inputmode="numeric" pattern="\d{2}-\d{3}" title="Format 22-301" placeholder="22-301" required />
               </div>
               <div class="form__row">
-                <label>Телефон (формат +998-00-000-00-00)</label>
-                <input name="phone" inputmode="numeric" pattern="\+998-\d{2}-\d{3}-\d{2}-\d{2}" title="Формат +998-00-000-00-00" placeholder="+998-90-123-45-67" required />
+                <label>Phone (format +998-00-000-00-00)</label>
+                <input name="phone" inputmode="numeric" pattern="\+998-\d{2}-\d{3}-\d{2}-\d{2}" title="Format +998-00-000-00-00" placeholder="+998-90-123-45-67" required />
               </div>
               <div class="form__row">
-                <label>Фото (опционально)</label>
+                <label>Photo (optional)</label>
                 <input type="file" name="photo" accept="image/*" />
               </div>
               <div class="form__row">
-                <label>Капча</label>
+                <label>Captcha</label>
                 <div class="captcha-row">
                   <img id="captchaImage" src="/captcha.svg" alt="captcha" />
-                  <button class="button button--ghost button--small" type="button" id="refreshCaptcha">Обновить</button>
+                  <button class="button button--ghost button--small" type="button" id="refreshCaptcha">Update</button>
                 </div>
                 <div class="inline-fields">
-                  <input name="captcha" inputmode="numeric" pattern="\d+" title="Только цифры" placeholder="Введите код" required />
-                  <button class="button button--secondary button--small" type="button" id="verifyCaptcha">Подтвердить</button>
+                  <input name="captcha" inputmode="numeric" pattern="\d+" title="Digits only" placeholder="Enter code" required />
+                  <button class="button button--secondary button--small" type="button" id="verifyCaptcha">Verify</button>
                 </div>
                 <div class="helper" id="captchaStatus"></div>
               </div>
               <div class="form__row">
-                <label>Пароль</label>
+                <label>Password</label>
                 <input type="password" name="password" required />
               </div>
               <div class="form__row">
-                <label>Повтор пароля</label>
+                <label>Confirm password</label>
                 <input type="password" name="passwordConfirm" required />
               </div>
               <div class="form__row">
                 <label class="check policy-check">
                   <input type="checkbox" name="policyAccepted" value="1" required />
-                  Я ознакомлен(а) с <a href="/policy" target="_blank" rel="noopener">политикой ответственности</a> и понимаю,
-                  что при поломке или утере должен(на) оплатить указанную сумму компенсации.
+                  I have read the <a href="/policy" target="_blank" rel="noopener">responsibility policy</a> and understand
+                  that I must pay the stated compensation amount if a module is damaged or lost.
                 </label>
               </div>
-              <button class="button" type="submit">Зарегистрироваться</button>
+              <button class="button" type="submit">Sign up</button>
             </form>
           </div>
         </div>
@@ -149,7 +149,7 @@
 
         captchaVerifyBtn?.addEventListener("click", async () => {
           if (!captchaInput) return;
-          setHelper(captchaStatusEl, "Проверка...", false);
+          setHelper(captchaStatusEl, "Checking...", false);
 
           try {
             const res = await fetch("/captcha/verify", {
@@ -162,12 +162,12 @@
               })
             });
             const data = await res.json();
-            setHelper(captchaStatusEl, data.message || "Готово.", !res.ok);
+            setHelper(captchaStatusEl, data.message || "Done.", !res.ok);
             if (!res.ok) {
               refreshCaptcha();
             }
           } catch (err) {
-            setHelper(captchaStatusEl, "Ошибка проверки капчи.", true);
+            setHelper(captchaStatusEl, "Captcha verification failed.", true);
             refreshCaptcha();
           }
         });

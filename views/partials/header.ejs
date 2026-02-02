@@ -1,30 +1,30 @@
-﻿<header class="site-header">
+<header class="site-header">
   <div class="brand">
     <div class="brand__title">RoboClub</div>
     <div class="brand__subtitle">Modules Lending System</div>
   </div>
   <nav class="nav">
     <% if (user && user.role === "student") { %>
-      <a class="nav__link" href="/catalog">Каталог</a>
-      <a class="nav__link" href="/cart">Корзина (<span data-cart-count><%= cartCount %></span>)</a>
-      <a class="nav__link" href="/requests">Мои заявки</a>
-      <a class="nav__link" href="/policy">Политика</a>
+      <a class="nav__link" href="/catalog">Catalog</a>
+      <a class="nav__link" href="/cart">Cart (<span data-cart-count><%= cartCount %></span>)</a>
+      <a class="nav__link" href="/requests">My requests</a>
+      <a class="nav__link" href="/policy">Policy</a>
       <form class="nav__form" action="/logout" method="POST">
-        <button class="nav__link nav__button" type="submit">Выход</button>
+        <button class="nav__link nav__button" type="submit">Sign out</button>
       </form>
     <% } else if (user && user.role === "admin") { %>
-      <a class="nav__link" href="/admin/requests">Заявки</a>
-      <a class="nav__link" href="/admin/modules">Каталог</a>
-      <a class="nav__link" href="/admin/logs">Логи</a>
-      <a class="nav__link" href="/policy">Политика</a>
+      <a class="nav__link" href="/admin/requests">Requests</a>
+      <a class="nav__link" href="/admin/modules">Catalog</a>
+      <a class="nav__link" href="/admin/logs">Logs</a>
+      <a class="nav__link" href="/policy">Policy</a>
       <form class="nav__form" action="/logout" method="POST">
-        <button class="nav__link nav__button" type="submit">Выход</button>
+        <button class="nav__link nav__button" type="submit">Sign out</button>
       </form>
     <% } else { %>
-      <a class="nav__link" href="/login">Вход студента</a>
-      <a class="nav__link" href="/register">Регистрация</a>
-      <a class="nav__link" href="/admin/login">Вход админа</a>
-      <a class="nav__link" href="/policy">Политика</a>
+      <a class="nav__link" href="/login">Student login</a>
+      <a class="nav__link" href="/register">Registration</a>
+      <a class="nav__link" href="/admin/login">Admin login</a>
+      <a class="nav__link" href="/policy">Policy</a>
     <% } %>
   </nav>
 </header>

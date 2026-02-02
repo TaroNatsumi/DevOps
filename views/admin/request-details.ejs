@@ -1,14 +1,14 @@
-﻿<!DOCTYPE html>
-<html lang="ru">
-  <%- include('../partials/head', { title: 'Детали заявки' }) %>
+<!DOCTYPE html>
+<html lang="en">
+  <%- include('../partials/head', { title: 'Request details' }) %>
   <body>
     <div class="page">
       <%- include('../partials/header') %>
       <main class="content">
         <div class="content__header">
           <div>
-            <h2>Заявка <%= request.request_number %></h2>
-            <div class="meta">Студент: <%= request.full_name %> (<%= request.student_code %>)</div>
+            <h2>Request <%= request.request_number %></h2>
+            <div class="meta">Student: <%= request.full_name %> (<%= request.student_code %>)</div>
           </div>
           <span class="badge <%= statusClasses[request.status] %>">
             <%= statusLabels[request.status] %>
@@ -19,13 +19,13 @@
         <% const totalCost = request.items.reduce((sum, item) => sum + Number(item.price || 0) * item.qty, 0); %>
 
         <section class="panel">
-          <div class="panel__title">Данные студента</div>
+          <div class="panel__title">Student details</div>
           <div class="student-card">
             <div class="student-card__photo">
               <% if (request.photo_url) { %>
-                <img src="<%= request.photo_url %>" alt="Фото студента" />
+                <img src="<%= request.photo_url %>" alt="Student photo" />
               <% } else { %>
-                <div class="student-card__placeholder">Нет фото</div>
+                <div class="student-card__placeholder">No photo</div>
               <% } %>
             </div>
             <div>
@@ -36,20 +36,20 @@
                   <strong><%= request.student_code %></strong>
                 </div>
                 <div>
-                  <span>Факультет</span>
+                  <span>Faculty</span>
                   <strong><%= request.faculty %></strong>
                 </div>
                 <div>
-                  <span>Курс</span>
+                  <span>Course</span>
                   <strong><%= request.course %></strong>
                 </div>
                 <div>
-                  <span>Группа</span>
+                  <span>Group</span>
                   <strong><%= request.group_name %></strong>
                 </div>
                 <div>
-                  <span>Телефон</span>
-                  <strong><%= request.phone || '—' %></strong>
+                  <span>Phone</span>
+                  <strong><%= request.phone || '�' %></strong>
                 </div>
               </div>
             </div>
@@ -57,21 +57,21 @@
         </section>
 
         <section class="panel">
-          <div class="panel__title">Причина / цель</div>
+          <div class="panel__title">Reason / purpose</div>
           <p><%= request.reason_text %></p>
         </section>
 
         <section class="panel">
-          <div class="panel__title">Модули</div>
-          <div class="meta">Итого модулей: <strong><%= totalQty %></strong></div>
-          <div class="meta">Сумма к оплате при поломке: <strong><%= formatMoney(totalCost) %></strong></div>
+          <div class="panel__title">Modules</div>
+          <div class="meta">Total modules: <strong><%= totalQty %></strong></div>
+          <div class="meta">Damage payment total: <strong><%= formatMoney(totalCost) %></strong></div>
           <div class="table">
             <div class="table__row table__row--head">
-              <div>Модуль</div>
-              <div>Запрошено</div>
-              <div>Доступно сейчас</div>
-              <div>Компенсация при поломке</div>
-              <div>Итого</div>
+              <div>Module</div>
+              <div>Requested</div>
+              <div>Available now</div>
+              <div>Damage compensation</div>
+              <div>Total</div>
             </div>
             <% request.items.forEach(item => { %>
               <div class="table__row">
@@ -84,32 +84,32 @@
             <% }) %>
           </div>
           <div class="panel__note">
-            При поломке или утере студент компенсирует указанную сумму.
+            If damaged or lost, the student compensates the stated amount.
           </div>
         </section>
 
         <section class="panel">
-          <div class="panel__title">Решение</div>
+          <div class="panel__title">Decision</div>
           <div class="info-grid">
             <div>
-              <div class="muted">Создана</div>
+              <div class="muted">Created</div>
               <div><%= formatDate(request.created_at) %></div>
             </div>
             <div>
-              <div class="muted">Решение</div>
+              <div class="muted">Decision</div>
               <div><%= formatDate(request.decided_at) %></div>
             </div>
             <div>
-              <div class="muted">Выдано</div>
+              <div class="muted">Issued</div>
               <div><%= formatDate(request.issued_at) %></div>
             </div>
             <div>
-              <div class="muted">Возвращено</div>
+              <div class="muted">Returned</div>
               <div><%= formatDate(request.returned_at) %></div>
             </div>
             <div>
-              <div class="muted">Причина отказа</div>
-              <div><%= request.reject_reason || '—' %></div>
+              <div class="muted">Rejection reason</div>
+              <div><%= request.reject_reason || '�' %></div>
             </div>
           </div>
         </section>
@@ -117,11 +117,11 @@
         <% if (request.status === 'pending') { %>
           <section class="actions">
             <form action="/admin/requests/<%= request.id %>/approve" method="POST">
-              <button class="button" type="submit">Одобрить</button>
+              <button class="button" type="submit">Approve</button>
             </form>
             <form class="form form--inline" action="/admin/requests/<%= request.id %>/reject" method="POST">
-              <input name="rejectReason" placeholder="Причина отказа" required />
-              <button class="button button--ghost" type="submit">Отклонить</button>
+              <input name="rejectReason" placeholder="Rejection reason" required />
+              <button class="button button--ghost" type="submit">Reject</button>
             </form>
           </section>
         <% } %>
@@ -129,7 +129,7 @@
         <% if (request.status === 'approved') { %>
           <section class="actions">
             <form action="/admin/requests/<%= request.id %>/issue" method="POST">
-              <button class="button" type="submit">Выдано</button>
+              <button class="button" type="submit">Issued</button>
             </form>
           </section>
         <% } %>
@@ -137,7 +137,7 @@
         <% if (request.status === 'issued') { %>
           <section class="actions">
             <form action="/admin/requests/<%= request.id %>/return" method="POST">
-              <button class="button button--secondary" type="submit">Возвращено</button>
+              <button class="button button--secondary" type="submit">Returned</button>
             </form>
           </section>
         <% } %>

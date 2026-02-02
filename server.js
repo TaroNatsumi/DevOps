@@ -1,4 +1,4 @@
-﻿const path = require("path");
+const path = require("path");
 const fs = require("fs");
 const multer = require("multer");
 const express = require("express");
@@ -84,16 +84,16 @@ const upload = multer({
     if (file.mimetype && file.mimetype.startsWith("image/")) {
       return cb(null, true);
     }
-    cb(new Error("Допустимы только изображения."));
+    cb(new Error("Only image files are allowed."));
   }
 });
 
 const statusLabels = {
-  pending: "\u041d\u0430 \u0440\u0430\u0441\u0441\u043c\u043e\u0442\u0440\u0435\u043d\u0438\u0438",
-  approved: "\u041e\u0434\u043e\u0431\u0440\u0435\u043d\u043e",
-  rejected: "\u041e\u0442\u043a\u043b\u043e\u043d\u0435\u043d\u043e",
-  issued: "\u0412\u044b\u0434\u0430\u043d\u043e",
-  returned: "\u0412\u043e\u0437\u0432\u0440\u0430\u0449\u0435\u043d\u043e"
+  pending: "Pending",
+  approved: "Approved",
+  rejected: "Rejected",
+  issued: "Issued",
+  returned: "Returned"
 };
 
 const statusClasses = {
@@ -105,11 +105,11 @@ const statusClasses = {
 };
 
 const actionLabels = {
-  request_create: "\u0417\u0430\u044f\u0432\u043a\u0430 \u0441\u043e\u0437\u0434\u0430\u043d\u0430",
-  approve: "\u041e\u0434\u043e\u0431\u0440\u0435\u043d\u043e",
-  reject: "\u041e\u0442\u043a\u043b\u043e\u043d\u0435\u043d\u043e",
-  issue: "\u0412\u044b\u0434\u0430\u043d\u043e",
-  return: "\u0412\u043e\u0437\u0432\u0440\u0430\u0449\u0435\u043d\u043e"
+  request_create: "Request created",
+  approve: "Approved",
+  reject: "Rejected",
+  issue: "Issued",
+  return: "Returned"
 };
 
 const captchaTtlMs = 5 * 60 * 1000;
@@ -179,20 +179,20 @@ app.get("/captcha.svg", (req, res) => {
 app.post("/captcha/verify", (req, res) => {
   const captchaValue = req.body.captcha?.trim();
   if (!captchaValue) {
-    return res.status(400).json({ ok: false, message: "Введите код с картинки." });
+    return res.status(400).json({ ok: false, message: "Enter the code from the image." });
   }
   const captchaSession = req.session.captcha;
   if (!captchaSession) {
-    return res.status(400).json({ ok: false, message: "Код капчи устарел. Обновите картинку." });
+    return res.status(400).json({ ok: false, message: "Captcha code expired. Refresh the image." });
   }
   if (Date.now() - captchaSession.createdAt > captchaTtlMs) {
-    return res.status(400).json({ ok: false, message: "Код капчи устарел. Обновите картинку." });
+    return res.status(400).json({ ok: false, message: "Captcha code expired. Refresh the image." });
   }
   if (captchaSession.code !== captchaValue) {
-    return res.status(400).json({ ok: false, message: "Неверный код с картинки." });
+    return res.status(400).json({ ok: false, message: "Incorrect code from the image." });
   }
   req.session.captchaVerified = true;
-  return res.json({ ok: true, message: "Капча подтверждена." });
+  return res.json({ ok: true, message: "Captcha verified." });
 });
 
 app.post("/register", uploadPhoto, asyncHandler(async (req, res) => {
@@ -214,30 +214,30 @@ app.post("/register", uploadPhoto, asyncHandler(async (req, res) => {
   const groupValue = group?.trim();
   const phoneValue = phone?.trim();
 
-  if (!fullName?.trim()) errors.push("Введите ФИО.");
-  if (!studentIdValue) errors.push("Введите студенческий ID.");
-  if (!faculty?.trim()) errors.push("Введите факультет.");
-  if (!courseValue) errors.push("Введите курс.");
-  if (!groupValue) errors.push("Введите группу.");
+  if (!fullName?.trim()) errors.push("Enter full name.");
+  if (!studentIdValue) errors.push("Enter student ID.");
+  if (!faculty?.trim()) errors.push("Enter faculty.");
+  if (!courseValue) errors.push("Enter course.");
+  if (!groupValue) errors.push("Enter group.");
   if (studentIdValue && !isDigits(studentIdValue))
-    errors.push("Студенческий ID должен содержать только цифры.");
+    errors.push("Student ID must contain digits only.");
   if (courseValue && !isDigits(courseValue))
-    errors.push("Курс должен содержать только цифры.");
+    errors.push("Course must contain digits only.");
   if (groupValue && !isGroupFormat(groupValue))
-    errors.push("Группа должна быть в формате 22-301.");
-  if (!phoneValue) errors.push("Введите телефон.");
+    errors.push("Group must be in format 22-301.");
+  if (!phoneValue) errors.push("Enter phone number.");
   if (phoneValue && !isPhoneFormat(phoneValue))
-    errors.push("Телефон должен быть в формате +998-00-000-00-00.");
+    errors.push("Phone must be in format +998-00-000-00-00.");
   if (!req.session.captchaVerified) {
-    errors.push("Подтвердите капчу.");
+    errors.push("Please verify the captcha.");
   }
 
   if (!password || password.length < 6)
-    errors.push("Пароль должен быть не короче 6 символов.");
+    errors.push("Password must be at least 6 characters.");
   if (password !== passwordConfirm)
-    errors.push("Пароли не совпадают.");
+    errors.push("Passwords do not match.");
   if (policyAccepted !== "1") {
-    errors.push("Подтвердите ознакомление с политикой ответственности.");
+    errors.push("Confirm that you have read the responsibility policy.");
   }
 
   if (errors.length) {
@@ -250,7 +250,7 @@ app.post("/register", uploadPhoto, asyncHandler(async (req, res) => {
     [studentIdValue]
   );
   if (existing) {
-    setFlash(req, "error", "Студенческий ID уже зарегистрирован.");
+    setFlash(req, "error", "Student ID is already registered.");
     return res.redirect("/register");
   }
 
@@ -260,7 +260,7 @@ app.post("/register", uploadPhoto, asyncHandler(async (req, res) => {
       photoPath = await savePhoto(req.file);
     } catch (err) {
       console.error("Photo upload error", err);
-      setFlash(req, "error", "Не удалось загрузить фото.");
+      setFlash(req, "error", "Failed to upload photo.");
       return res.redirect("/register");
     }
   }
@@ -285,7 +285,7 @@ app.post("/register", uploadPhoto, asyncHandler(async (req, res) => {
   req.session.captcha = null;
   req.session.captchaVerified = false;
 
-  setFlash(req, "success", "Регистрация завершена. Войдите в систему.");
+  setFlash(req, "success", "Registration complete. Please sign in.");
   res.redirect("/login");
 }));
 
@@ -297,11 +297,11 @@ app.post("/login", asyncHandler(async (req, res) => {
   const { studentId, password } = req.body;
   const studentIdValue = studentId?.trim();
   if (!studentIdValue || !password) {
-    setFlash(req, "error", "Введите студенческий ID и пароль.");
+    setFlash(req, "error", "Enter student ID and password.");
     return res.redirect("/login");
   }
   if (!isDigits(studentIdValue)) {
-    setFlash(req, "error", "Студенческий ID должен содержать только цифры.");
+    setFlash(req, "error", "Student ID must contain digits only.");
     return res.redirect("/login");
   }
 
@@ -310,13 +310,13 @@ app.post("/login", asyncHandler(async (req, res) => {
     [studentIdValue]
   );
   if (!student) {
-    setFlash(req, "error", "Неверный ID или пароль.");
+    setFlash(req, "error", "Invalid ID or password.");
     return res.redirect("/login");
   }
 
   const isValid = bcrypt.compareSync(password, student.password_hash);
   if (!isValid) {
-    setFlash(req, "error", "Неверный ID или пароль.");
+    setFlash(req, "error", "Invalid ID or password.");
     return res.redirect("/login");
   }
 
@@ -405,12 +405,12 @@ app.post("/cart/add", requireAuth("student"), asyncHandler(async (req, res) => {
   );
 
   if (!moduleItem) {
-    setFlash(req, "error", "Модуль недоступен.");
+    setFlash(req, "error", "Module is unavailable.");
     return res.redirect("/catalog");
   }
 
   if (!Number.isInteger(qty) || qty <= 0) {
-    setFlash(req, "error", "Некорректное количество.");
+    setFlash(req, "error", "Invalid quantity.");
     return res.redirect("/catalog");
   }
 
@@ -422,13 +422,13 @@ app.post("/cart/add", requireAuth("student"), asyncHandler(async (req, res) => {
     setFlash(
       req,
       "error",
-      "Нельзя выбрать количество больше доступного."
+      "Cannot select a quantity greater than available."
     );
     return res.redirect("/catalog");
   }
 
   cart[moduleId] = newQty;
-  setFlash(req, "success", "Модуль добавлен в корзину.");
+  setFlash(req, "success", "Module added to cart.");
   res.redirect("/catalog");
 }));
 
@@ -448,17 +448,17 @@ app.post("/cart/update", requireAuth("student"), asyncHandler(async (req, res) =
 
   if (!moduleItem) {
     if (wantsJson) {
-      return res.status(400).json({ ok: false, message: "Модуль недоступен." });
+      return res.status(400).json({ ok: false, message: "Module is unavailable." });
     }
-    setFlash(req, "error", "Модуль недоступен.");
+    setFlash(req, "error", "Module is unavailable.");
     return res.redirect("/cart");
   }
 
   if (!Number.isInteger(qty) || qty < 0) {
     if (wantsJson) {
-      return res.status(400).json({ ok: false, message: "Некорректное количество." });
+      return res.status(400).json({ ok: false, message: "Invalid quantity." });
     }
-    setFlash(req, "error", "Некорректное количество.");
+    setFlash(req, "error", "Invalid quantity.");
     return res.redirect("/cart");
   }
 
@@ -470,13 +470,13 @@ app.post("/cart/update", requireAuth("student"), asyncHandler(async (req, res) =
     if (wantsJson) {
       return res.status(400).json({
         ok: false,
-        message: "Нельзя выбрать количество больше доступного."
+        message: "Cannot select a quantity greater than available."
       });
     }
     setFlash(
       req,
       "error",
-      "Нельзя выбрать количество больше доступного."
+      "Cannot select a quantity greater than available."
     );
     return res.redirect("/cart");
   } else {
@@ -492,7 +492,7 @@ app.post("/cart/update", requireAuth("student"), asyncHandler(async (req, res) =
     const item = cartItems.find((entry) => entry.id === moduleId);
     return res.json({
       ok: true,
-      message: "Корзина обновлена.",
+      message: "Cart updated.",
       cartCount: getCartCount(req),
       itemsCount: cartItems.length,
       totalCostFormatted: formatMoney(totalCost),
@@ -507,7 +507,7 @@ app.post("/cart/update", requireAuth("student"), asyncHandler(async (req, res) =
     });
   }
 
-  setFlash(req, "success", "Корзина обновлена.");
+  setFlash(req, "success", "Cart updated.");
   res.redirect("/cart");
 }));
 
@@ -524,7 +524,7 @@ app.post("/cart/remove", requireAuth("student"), asyncHandler(async (req, res) =
     );
     return res.json({
       ok: true,
-      message: "Модуль удален из корзины.",
+      message: "Module removed from cart.",
       cartCount: getCartCount(req),
       itemsCount: cartItems.length,
       totalCostFormatted: formatMoney(totalCost),
@@ -532,14 +532,14 @@ app.post("/cart/remove", requireAuth("student"), asyncHandler(async (req, res) =
     });
   }
 
-  setFlash(req, "success", "Модуль удален из корзины.");
+  setFlash(req, "success", "Module removed from cart.");
   res.redirect("/cart");
 }));
 
 app.post("/requests", requireAuth("student"), asyncHandler(async (req, res) => {
   const reason = req.body.reason?.trim();
   if (req.body.policyAccepted !== "1") {
-    setFlash(req, "error", "Подтвердите ознакомление с политикой ответственности.");
+    setFlash(req, "error", "Confirm that you have read the responsibility policy.");
     return res.redirect("/cart");
   }
   const syncResult = await syncCartFromRequest(req);
@@ -550,12 +550,12 @@ app.post("/requests", requireAuth("student"), asyncHandler(async (req, res) => {
   const cartItems = await buildCartItems(req);
 
   if (!cartItems.length) {
-    setFlash(req, "error", "Корзина пуста.");
+    setFlash(req, "error", "Cart is empty.");
     return res.redirect("/cart");
   }
 
   if (!reason) {
-    setFlash(req, "error", "Укажите причину использования.");
+    setFlash(req, "error", "Provide a reason for use.");
     return res.redirect("/cart");
   }
 
@@ -563,7 +563,7 @@ app.post("/requests", requireAuth("student"), asyncHandler(async (req, res) => {
     (item) => item.qty > item.available_qty || !item.is_active
   );
   if (unavailable) {
-    setFlash(req, "error", "Некоторые модули больше недоступны.");
+    setFlash(req, "error", "Some modules are no longer available.");
     return res.redirect("/cart");
   }
 
@@ -604,7 +604,7 @@ app.post("/requests", requireAuth("student"), asyncHandler(async (req, res) => {
         actorName,
         "request_create",
         requestId,
-        `\u041f\u0440\u0438\u0447\u0438\u043d\u0430: ${reason}. \u041c\u043e\u0434\u0443\u043b\u0438: ${itemsSummary}`
+        `Reason: ${reason}. Modules: ${itemsSummary}`
       );
     } catch (err) {
       console.error("Activity log error", err);
@@ -622,7 +622,7 @@ app.post("/requests", requireAuth("student"), asyncHandler(async (req, res) => {
     });
   }
 
-  setFlash(req, "success", "Заявка отправлена на рассмотрение.");
+  setFlash(req, "success", "Request submitted for review.");
   res.redirect("/requests");
 }));
 
@@ -654,7 +654,7 @@ app.get("/admin/login", (req, res) => {
 app.post("/admin/login", asyncHandler(async (req, res) => {
   const { username, password } = req.body;
   if (!username?.trim() || !password) {
-    setFlash(req, "error", "Введите логин и пароль.");
+    setFlash(req, "error", "Enter username and password.");
     return res.redirect("/admin/login");
   }
 
@@ -663,13 +663,13 @@ app.post("/admin/login", asyncHandler(async (req, res) => {
     [username.trim()]
   );
   if (!admin) {
-    setFlash(req, "error", "Неверный логин или пароль.");
+    setFlash(req, "error", "Invalid username or password.");
     return res.redirect("/admin/login");
   }
 
   const isValid = bcrypt.compareSync(password, admin.password_hash);
   if (!isValid) {
-    setFlash(req, "error", "Неверный логин или пароль.");
+    setFlash(req, "error", "Invalid username or password.");
     return res.redirect("/admin/login");
   }
 
@@ -799,7 +799,7 @@ app.post("/admin/requests/:id/approve", requireAuth("admin"), asyncHandler(async
     return res.status(404).render("not-found");
   }
   if (request.status !== "pending") {
-    setFlash(req, "error", "Заявка уже обработана.");
+    setFlash(req, "error", "Request has already been processed.");
     return res.redirect(`/admin/requests/${requestId}`);
   }
 
@@ -810,7 +810,7 @@ app.post("/admin/requests/:id/approve", requireAuth("admin"), asyncHandler(async
     setFlash(
       req,
       "error",
-      "Недостаточно модулей на складе для одобрения."
+      "Not enough modules in stock to approve."
     );
     return res.redirect(`/admin/requests/${requestId}`);
   }
@@ -831,8 +831,8 @@ app.post("/admin/requests/:id/approve", requireAuth("admin"), asyncHandler(async
     );
   });
 
-  await logAdminAction(req.session.user.id, "approve", requestId, "Заявка одобрена");
-  setFlash(req, "success", "Заявка одобрена.");
+  await logAdminAction(req.session.user.id, "approve", requestId, "������ ��������");
+  setFlash(req, "success", "Request approved.");
   res.redirect(`/admin/requests/${requestId}`);
 }));
 
@@ -844,11 +844,11 @@ app.post("/admin/requests/:id/reject", requireAuth("admin"), asyncHandler(async 
     return res.status(404).render("not-found");
   }
   if (request.status !== "pending") {
-    setFlash(req, "error", "Заявка уже обработана.");
+    setFlash(req, "error", "Request has already been processed.");
     return res.redirect(`/admin/requests/${requestId}`);
   }
   if (!rejectReason) {
-    setFlash(req, "error", "Укажите причину отказа.");
+    setFlash(req, "error", "Provide a rejection reason.");
     return res.redirect(`/admin/requests/${requestId}`);
   }
 
@@ -860,7 +860,7 @@ app.post("/admin/requests/:id/reject", requireAuth("admin"), asyncHandler(async 
   );
 
   await logAdminAction(req.session.user.id, "reject", requestId, rejectReason);
-  setFlash(req, "success", "Заявка отклонена.");
+  setFlash(req, "success", "Request rejected.");
   res.redirect(`/admin/requests/${requestId}`);
 }));
 
@@ -871,7 +871,7 @@ app.post("/admin/requests/:id/issue", requireAuth("admin"), asyncHandler(async (
     return res.status(404).render("not-found");
   }
   if (request.status !== "approved") {
-    setFlash(req, "error", "Выдать можно только одобренную заявку.");
+    setFlash(req, "error", "Only an approved request can be issued.");
     return res.redirect(`/admin/requests/${requestId}`);
   }
 
@@ -882,8 +882,8 @@ app.post("/admin/requests/:id/issue", requireAuth("admin"), asyncHandler(async (
     ["issued", nowISO(), requestId]
   );
 
-  await logAdminAction(req.session.user.id, "issue", requestId, "Модули выданы");
-  setFlash(req, "success", "Статус обновлен на Выдано.");
+  await logAdminAction(req.session.user.id, "issue", requestId, "Modules issued");
+  setFlash(req, "success", "Status updated to Issued.");
   res.redirect(`/admin/requests/${requestId}`);
 }));
 
@@ -894,7 +894,7 @@ app.post("/admin/requests/:id/return", requireAuth("admin"), asyncHandler(async 
     return res.status(404).render("not-found");
   }
   if (request.status !== "issued") {
-    setFlash(req, "error", "Возврат возможен только после выдачи.");
+    setFlash(req, "error", "Return is only possible after issue.");
     return res.redirect(`/admin/requests/${requestId}`);
   }
 
@@ -914,8 +914,8 @@ app.post("/admin/requests/:id/return", requireAuth("admin"), asyncHandler(async 
     );
   });
 
-  await logAdminAction(req.session.user.id, "return", requestId, "Модули возвращены");
-  setFlash(req, "success", "Статус обновлен на Возвращено.");
+  await logAdminAction(req.session.user.id, "return", requestId, "Modules returned");
+  setFlash(req, "success", "Status updated to Returned.");
   res.redirect(`/admin/requests/${requestId}`);
 }));
 app.get("/admin/modules", requireAuth("admin"), asyncHandler(async (req, res) => {
@@ -989,19 +989,19 @@ app.get("/admin/modules", requireAuth("admin"), asyncHandler(async (req, res) =>
 app.post("/admin/modules/create", requireAuth("admin"), asyncHandler(async (req, res) => {
   const { name, category, description, availableQty, isActive, price } = req.body;
   if (!name?.trim()) {
-    setFlash(req, "error", "Введите название модуля.");
+    setFlash(req, "error", "Enter module name.");
     return res.redirect("/admin/modules");
   }
 
   const qty = Number(availableQty || 0);
   if (!Number.isInteger(qty) || qty < 0) {
-    setFlash(req, "error", "Некорректное количество.");
+    setFlash(req, "error", "Invalid quantity.");
     return res.redirect("/admin/modules");
   }
 
   const priceValue = parsePrice(price);
   if (priceValue === null || priceValue < 0) {
-    setFlash(req, "error", "Некорректная стоимость модуля.");
+    setFlash(req, "error", "Invalid module cost.");
     return res.redirect("/admin/modules");
   }
 
@@ -1018,7 +1018,7 @@ app.post("/admin/modules/create", requireAuth("admin"), asyncHandler(async (req,
     ]
   );
 
-  setFlash(req, "success", "Модуль добавлен.");
+  setFlash(req, "success", "Module added.");
   res.redirect("/admin/modules");
 }));
 
@@ -1027,17 +1027,17 @@ app.post("/admin/modules/:id/update", requireAuth("admin"), asyncHandler(async (
   const { name, category, description, availableQty, isActive, price } = req.body;
   const qty = Number(availableQty || 0);
   if (!name?.trim()) {
-    setFlash(req, "error", "Название не может быть пустым.");
+    setFlash(req, "error", "Name cannot be empty.");
     return res.redirect("/admin/modules");
   }
   if (!Number.isInteger(qty) || qty < 0) {
-    setFlash(req, "error", "Некорректное количество.");
+    setFlash(req, "error", "Invalid quantity.");
     return res.redirect("/admin/modules");
   }
 
   const priceValue = parsePrice(price);
   if (priceValue === null || priceValue < 0) {
-    setFlash(req, "error", "Некорректная стоимость модуля.");
+    setFlash(req, "error", "Invalid module cost.");
     return res.redirect("/admin/modules");
   }
 
@@ -1056,7 +1056,7 @@ app.post("/admin/modules/:id/update", requireAuth("admin"), asyncHandler(async (
     ]
   );
 
-  setFlash(req, "success", "Модуль обновлен.");
+  setFlash(req, "success", "Module updated.");
   res.redirect("/admin/modules");
 }));
 
@@ -1149,7 +1149,7 @@ async function seedDb() {
     const passwordHash = bcrypt.hashSync(password, 10);
     await dbRun(
       "INSERT INTO admins (username, full_name, password_hash, created_at) VALUES (?, ?, ?, ?)",
-      [username, "Администратор", passwordHash, nowISO()]
+      [username, "Administrator", passwordHash, nowISO()]
     );
     console.log(
       `Created default admin: ${username} / ${password}. Change via ADMIN_USER/ADMIN_PASS env vars.`
@@ -1160,11 +1160,11 @@ async function seedDb() {
   const moduleCount = moduleRow ? Number(moduleRow.count) : 0;
   if (moduleCount === 0) {
     const modules = [
-      ["Arduino Uno", "Контроллеры", "Базовая плата микроконтроллера", 8, true, 120000],
-      ["Raspberry Pi 4", "Одноплатные ПК", "Одноплатный компьютер", 4, true, 950000],
-      ["HC-SR04", "Датчики", "Ультразвуковой датчик расстояния", 15, true, 35000],
-      ["MG996R", "Серво приводы", "Сервопривод", 10, true, 80000],
-      ["L298N", "Драйверы", "Драйвер моторов", 6, true, 60000]
+      ["Arduino Uno", "Controllers", "Microcontroller base board", 8, true, 120000],
+      ["Raspberry Pi 4", "Single-board computers", "Single-board computer", 4, true, 950000],
+      ["HC-SR04", "Sensors", "Ultrasonic distance sensor", 15, true, 35000],
+      ["MG996R", "Servo drives", "Servo motor", 10, true, 80000],
+      ["L298N", "Drivers", "Motor driver", 6, true, 60000]
     ];
 
     for (const moduleItem of modules) {
@@ -1181,8 +1181,8 @@ function uploadPhoto(req, res, next) {
     if (err) {
       const message =
         err.code === "LIMIT_FILE_SIZE"
-          ? "Фото должно быть не больше 3MB."
-          : err.message || "Ошибка загрузки фото.";
+          ? "Photo must be 3MB or less."
+          : err.message || "Photo upload error.";
       setFlash(req, "error", message);
       return res.redirect("/register");
     }
@@ -1259,10 +1259,10 @@ async function sendSms(phone, message) {
     return sendSmsSmsRu(phone, message, apiId);
   }
 
-  console.warn("SMS сервис не настроен.");
+  console.warn("SMS service is not configured.");
   return {
     ok: false,
-    message: "SMS сервис не настроен. Укажите ESKIZ_EMAIL/ESKIZ_PASSWORD или SMS_RU_API_ID."
+    message: "SMS service is not configured. ������� ESKIZ_EMAIL/ESKIZ_PASSWORD ��� SMS_RU_API_ID."
   };
 }
 
@@ -1281,11 +1281,11 @@ async function sendSmsSmsRu(phone, message, apiId) {
     }
     return {
       ok: false,
-      message: data.status_text || "Не удалось отправить SMS."
+      message: data.status_text || "Failed to send SMS."
     };
   } catch (err) {
     console.error("SMS send error", err);
-    return { ok: false, message: "Ошибка соединения с SMS сервисом." };
+    return { ok: false, message: "SMS service connection error." };
   }
 }
 
@@ -1314,7 +1314,7 @@ async function getEskizToken() {
     data?.data?.access_token;
 
   if (!token) {
-    throw new Error("Не удалось получить токен Eskiz.");
+    throw new Error("Failed to obtain Eskiz token.");
   }
 
   eskizToken = token;
@@ -1325,7 +1325,7 @@ async function getEskizToken() {
 async function sendSmsEskiz(phone, message) {
   const from = process.env.ESKIZ_FROM;
   if (!from) {
-    return { ok: false, message: "Укажите ESKIZ_FROM (альфа-имя или короткий код)." };
+    return { ok: false, message: "Set ESKIZ_FROM (alpha name or short code)." };
   }
 
   try {
@@ -1350,10 +1350,10 @@ async function sendSmsEskiz(phone, message) {
     if (data?.message) {
       return { ok: false, message: data.message };
     }
-    return { ok: false, message: "Не удалось отправить SMS." };
+    return { ok: false, message: "Failed to send SMS." };
   } catch (err) {
     console.error("Eskiz SMS error", err);
-    return { ok: false, message: "Ошибка соединения с SMS сервисом." };
+    return { ok: false, message: "SMS service connection error." };
   }
 }
 
@@ -1608,9 +1608,9 @@ function nowISO() {
 }
 
 function formatDate(value) {
-  if (!value) return "—";
+  if (!value) return "�";
   const date = new Date(value);
-  return new Intl.DateTimeFormat("ru-RU", {
+  return new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",
     timeStyle: "short"
   }).format(date);
@@ -1618,11 +1618,11 @@ function formatDate(value) {
 
 function formatMoney(value) {
   const amount = Number(value || 0);
-  if (!Number.isFinite(amount)) return "0 сум";
-  return `${new Intl.NumberFormat("ru-RU", {
+  if (!Number.isFinite(amount)) return "0 UZS";
+  return `${new Intl.NumberFormat("en-US", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2
-  }).format(amount)} сум`;
+  }).format(amount)} UZS`;
 }
 
 async function startServer() {

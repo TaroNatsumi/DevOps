@@ -1,6 +1,6 @@
-﻿<!DOCTYPE html>
-<html lang="ru">
-  <%- include('partials/head', { title: 'Вход студента' }) %>
+<!DOCTYPE html>
+<html lang="en">
+  <%- include('partials/head', { title: 'Student login' }) %>
   <body>
     <div class="page">
       <%- include('partials/header') %>
@@ -8,25 +8,25 @@
         <div class="auth-card">
           <div class="auth-card__visual">
             <div class="auth-card__logo">RoboClub Platform</div>
-            <h2>Добро пожаловать</h2>
-            <p>Войдите, чтобы управлять заявками и статусами выдачи.</p>
+            <h2>Welcome</h2>
+            <p>Sign in to manage requests and issuance status.</p>
           </div>
           <div class="auth-card__form">
             <div class="auth-card__header">
-              <h2>Вход студента</h2>
-              <p class="muted">Введите ID и пароль для доступа.</p>
+              <h2>Student login</h2>
+              <p class="muted">Enter ID and password to access.</p>
             </div>
             <%- include('partials/flash') %>
             <form class="form" action="/login" method="POST">
               <div class="form__row">
-                <label>Студенческий ID (только цифры)</label>
-                <input name="studentId" inputmode="numeric" pattern="\d+" title="Только цифры" required />
+                <label>Student ID (digits only)</label>
+                <input name="studentId" inputmode="numeric" pattern="\d+" title="Digits only" required />
               </div>
               <div class="form__row">
-                <label>Пароль</label>
+                <label>Password</label>
                 <input type="password" name="password" required />
               </div>
-              <button class="button" type="submit">Войти</button>
+              <button class="button" type="submit">Sign in</button>
             </form>
           </div>
         </div>

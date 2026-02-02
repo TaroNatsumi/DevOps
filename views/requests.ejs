@@ -1,31 +1,31 @@
-﻿<!DOCTYPE html>
-<html lang="ru">
-  <%- include('partials/head', { title: 'Мои заявки' }) %>
+<!DOCTYPE html>
+<html lang="en">
+  <%- include('partials/head', { title: 'My requests' }) %>
   <body>
     <div class="page">
       <%- include('partials/header') %>
       <main class="content">
         <div class="content__header">
           <div>
-            <h2>Мои заявки</h2>
-            <div class="meta">История запросов и их статусы</div>
+            <h2>My requests</h2>
+            <div class="meta">Request history and statuses</div>
           </div>
         </div>
         <%- include('partials/flash') %>
 
         <% if (!requests.length) { %>
           <div class="empty">
-            <p>Заявок пока нет. Создайте заявку из корзины.</p>
-            <a class="button button--ghost" href="/catalog">Перейти в каталог</a>
+            <p>No requests yet. Create one from your cart.</p>
+            <a class="button button--ghost" href="/catalog">Go to catalog</a>
           </div>
         <% } else { %>
           <section class="panel">
-            <div class="panel__title">История заявок</div>
+            <div class="panel__title">Request history</div>
             <div class="table">
               <div class="table__row table__row--head">
-                <div>Номер</div>
-                <div>Дата</div>
-                <div>Статус</div>
+                <div>Number</div>
+                <div>Date</div>
+                <div>Status</div>
                 <div></div>
               </div>
               <% requests.forEach(request => { %>
@@ -38,7 +38,7 @@
                     </span>
                   </div>
                   <div>
-                    <a class="button button--ghost button--small" href="/requests/<%= request.id %>">Детали</a>
+                    <a class="button button--ghost button--small" href="/requests/<%= request.id %>">Details</a>
                   </div>
                 </div>
               <% }) %>

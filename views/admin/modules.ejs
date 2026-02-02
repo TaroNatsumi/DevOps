@@ -1,82 +1,82 @@
-﻿<!DOCTYPE html>
-<html lang="ru">
-  <%- include('../partials/head', { title: 'Каталог модулей' }) %>
+<!DOCTYPE html>
+<html lang="en">
+  <%- include('../partials/head', { title: 'Modules catalog' }) %>
   <body>
     <div class="page">
       <%- include('../partials/header') %>
       <main class="content content--wide">
         <div class="content__header">
           <div>
-            <h2>Управление каталогом</h2>
-            <div class="meta">Добавляйте новые модули и обновляйте остатки</div>
+            <h2>Catalog management</h2>
+            <div class="meta">Add new modules and update stock</div>
           </div>
-          <div class="meta">Найдено позиций: <strong><%= modules.length %></strong></div>
+          <div class="meta">Items found: <strong><%= modules.length %></strong></div>
         </div>
         <%- include('../partials/flash') %>
 
         <div class="catalog-layout">
           <aside class="panel panel--sidebar">
-            <div class="panel__title">Фильтры каталога</div>
+            <div class="panel__title">Catalog filters</div>
             <form class="filters-form" action="/admin/modules" method="GET">
               <div class="filter-group">
-                <label class="field-label">Поиск</label>
-                <input type="text" name="q" placeholder="Название или описание" value="<%= filters?.q || '' %>" />
+                <label class="field-label">Search</label>
+                <input type="text" name="q" placeholder="Name or description" value="<%= filters?.q || '' %>" />
               </div>
               <div class="filter-group">
-                <label class="field-label">Категория</label>
+                <label class="field-label">Category</label>
                 <select name="category">
-                  <option value="all" <%= filters?.category === 'all' ? 'selected' : '' %>>Все</option>
+                  <option value="all" <%= filters?.category === 'all' ? 'selected' : '' %>>All</option>
                   <% (categories || []).forEach(cat => { %>
                     <option value="<%= cat %>" <%= filters?.category === cat ? 'selected' : '' %>><%= cat %></option>
                   <% }) %>
                 </select>
               </div>
               <div class="filter-group">
-                <label class="field-label">Цена, сум</label>
+                <label class="field-label">Price, UZS</label>
                 <div class="inline-fields">
-                  <input type="number" min="0" name="minPrice" placeholder="от" value="<%= filters?.minPrice || '' %>" />
-                  <input type="number" min="0" name="maxPrice" placeholder="до" value="<%= filters?.maxPrice || '' %>" />
+                  <input type="number" min="0" name="minPrice" placeholder="from" value="<%= filters?.minPrice || '' %>" />
+                  <input type="number" min="0" name="maxPrice" placeholder="to" value="<%= filters?.maxPrice || '' %>" />
                 </div>
               </div>
               <div class="filter-group">
-                <label class="field-label">Статус</label>
+                <label class="field-label">Status</label>
                 <select name="active">
-                  <option value="all" <%= filters?.active === 'all' ? 'selected' : '' %>>Все</option>
-                  <option value="active" <%= filters?.active === 'active' ? 'selected' : '' %>>Активные</option>
-                  <option value="inactive" <%= filters?.active === 'inactive' ? 'selected' : '' %>>Отключенные</option>
+                  <option value="all" <%= filters?.active === 'all' ? 'selected' : '' %>>All</option>
+                  <option value="active" <%= filters?.active === 'active' ? 'selected' : '' %>>Active</option>
+                  <option value="inactive" <%= filters?.active === 'inactive' ? 'selected' : '' %>>Inactive</option>
                 </select>
               </div>
               <div class="filter-group">
                 <label class="check">
                   <input type="checkbox" name="inStock" value="1" <%= filters?.inStock ? 'checked' : '' %> />
-                  Только в наличии
+                  In stock only
                 </label>
               </div>
               <div class="filter-group">
-                <label class="field-label">Сортировка</label>
+                <label class="field-label">Sort</label>
                 <select name="sort">
-                  <option value="name" <%= filters?.sort === 'name' ? 'selected' : '' %>>По названию</option>
-                  <option value="priceAsc" <%= filters?.sort === 'priceAsc' ? 'selected' : '' %>>Цена ↑</option>
-                  <option value="priceDesc" <%= filters?.sort === 'priceDesc' ? 'selected' : '' %>>Цена ↓</option>
-                  <option value="stockDesc" <%= filters?.sort === 'stockDesc' ? 'selected' : '' %>>Остаток ↓</option>
+                  <option value="name" <%= filters?.sort === 'name' ? 'selected' : '' %>>By name</option>
+                  <option value="priceAsc" <%= filters?.sort === 'priceAsc' ? 'selected' : '' %>>Price ^</option>
+                  <option value="priceDesc" <%= filters?.sort === 'priceDesc' ? 'selected' : '' %>>Price v</option>
+                  <option value="stockDesc" <%= filters?.sort === 'stockDesc' ? 'selected' : '' %>>Stock v</option>
                 </select>
               </div>
               <div class="filter-actions">
-                <button class="button button--small" type="submit">Применить</button>
-                <a class="button button--ghost button--small" href="/admin/modules">Сбросить</a>
+                <button class="button button--small" type="submit">Apply</button>
+                <a class="button button--ghost button--small" href="/admin/modules">Reset</a>
               </div>
             </form>
           </aside>
 
           <section class="catalog-main">
             <section class="panel">
-              <div class="panel__title">Текущие модули</div>
+              <div class="panel__title">Current modules</div>
               <div class="table">
                 <div class="table__row table__row--head">
-                  <div>Название</div>
-                  <div>Компенсация при поломке</div>
-                  <div>Количество</div>
-                  <div>Статус</div>
+                  <div>Name</div>
+                  <div>Damage compensation</div>
+                  <div>Quantity</div>
+                  <div>Status</div>
                   <div></div>
                 </div>
                 <% modules.forEach(module => { %>
@@ -85,48 +85,48 @@
                       <strong><%= module.name %></strong>
                       <div class="muted"><%= module.description %></div>
                       <% if (module.category) { %>
-                        <div class="muted">Категория: <%= module.category %></div>
+                        <div class="muted">Category: <%= module.category %></div>
                       <% } %>
                     </div>
                     <div><%= formatMoney(module.price || 0) %></div>
                     <div><%= module.available_qty %></div>
                     <div>
                       <span class="badge <%= module.is_active ? 'badge--available' : 'badge--rejected' %>">
-                        <%= module.is_active ? 'Активен' : 'Отключен' %>
+                        <%= module.is_active ? 'Active' : 'Inactive' %>
                       </span>
                     </div>
                     <div>
                       <details class="details details--edit">
-                        <summary>Редактировать</summary>
+                        <summary>Edit</summary>
                         <div class="edit-card">
                           <form class="form form--compact form--grid" action="/admin/modules/<%= module.id %>/update" method="POST">
                             <div class="form__row">
-                              <label>Название</label>
+                              <label>Name</label>
                               <input name="name" value="<%= module.name %>" required />
                             </div>
                             <div class="form__row">
-                              <label>Категория</label>
+                              <label>Category</label>
                               <input name="category" value="<%= module.category || '' %>" />
                             </div>
                             <div class="form__row form__row--full">
-                              <label>Описание</label>
+                              <label>Description</label>
                               <input name="description" value="<%= module.description %>" />
                             </div>
                             <div class="form__row">
-                              <label>Компенсация при поломке</label>
+                              <label>Damage compensation</label>
                               <input type="number" min="0" step="0.01" name="price" value="<%= module.price || 0 %>" required />
                             </div>
                             <div class="form__row">
-                              <label>Количество</label>
+                              <label>Quantity</label>
                               <input type="number" min="0" name="availableQty" value="<%= module.available_qty %>" required />
                             </div>
                             <div class="form__row form__row--full form__row--inline">
                               <label class="check">
-                                <input type="checkbox" name="isActive" <%= module.is_active ? 'checked' : '' %> /> Активен
+                                <input type="checkbox" name="isActive" <%= module.is_active ? 'checked' : '' %> /> Active
                               </label>
                             </div>
                             <div class="form__row form__row--full">
-                              <button class="button button--small" type="submit">Сохранить</button>
+                              <button class="button button--small" type="submit">Save</button>
                             </div>
                           </form>
                         </div>
@@ -139,34 +139,34 @@
           </section>
 
           <aside class="panel panel--details">
-            <div class="panel__title">Добавить модуль</div>
+            <div class="panel__title">Add module</div>
             <form class="form" action="/admin/modules/create" method="POST">
               <div class="form__row">
-                <label>Название</label>
+                <label>Name</label>
                 <input name="name" required />
               </div>
               <div class="form__row">
-                <label>Категория</label>
-                <input name="category" placeholder="Контроллеры, Серво приводы..." />
+                <label>Category</label>
+                <input name="category" placeholder="Controllers, Servo drives..." />
               </div>
               <div class="form__row">
-                <label>Описание</label>
+                <label>Description</label>
                 <input name="description" />
               </div>
               <div class="form__row">
-                <label>Компенсация при поломке (сум)</label>
+                <label>Damage compensation (UZS)</label>
                 <input type="number" min="0" step="0.01" name="price" value="0" required />
               </div>
               <div class="form__row">
-                <label>Доступное количество</label>
+                <label>Available quantity</label>
                 <input type="number" min="0" name="availableQty" value="0" required />
               </div>
               <div class="form__row form__row--inline">
                 <label class="check">
-                  <input type="checkbox" name="isActive" checked /> Активен
+                  <input type="checkbox" name="isActive" checked /> Active
                 </label>
               </div>
-              <button class="button" type="submit">Добавить</button>
+              <button class="button" type="submit">Add</button>
             </form>
           </aside>
         </div>

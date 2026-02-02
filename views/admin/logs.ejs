@@ -1,40 +1,40 @@
-﻿<!DOCTYPE html>
-<html lang="ru">
-  <%- include('../partials/head', { title: 'Логи' }) %>
+<!DOCTYPE html>
+<html lang="en">
+  <%- include('../partials/head', { title: 'Logs' }) %>
   <body>
     <div class="page">
       <%- include('../partials/header') %>
       <main class="content">
         <div class="content__header">
           <div>
-            <h2>Логи</h2>
-            <div class="meta">Журнал действий по заявкам</div>
+            <h2>Logs</h2>
+            <div class="meta">Request activity log</div>
           </div>
         </div>
         <%- include('../partials/flash') %>
 
         <% if (!logs.length) { %>
           <div class="empty">
-            <p>Записей пока нет.</p>
+            <p>No entries yet.</p>
           </div>
         <% } else { %>
           <section class="panel">
-            <div class="panel__title">Журнал действий</div>
+            <div class="panel__title">Activity log</div>
             <div class="table">
               <div class="table__row table__row--head">
-                <div>Дата</div>
-                <div>Пользователь</div>
-                <div>Действие</div>
-                <div>Заявка</div>
-                <div>Детали</div>
+                <div>Date</div>
+                <div>User</div>
+                <div>Action</div>
+                <div>Request</div>
+                <div>Details</div>
               </div>
               <% logs.forEach(log => { %>
                 <div class="table__row">
                   <div><%= formatDate(log.created_at) %></div>
-                  <div><%= log.actor_role === 'admin' ? 'Админ' : 'Студент' %>: <%= log.actor_name %></div>
+                  <div><%= log.actor_role === 'admin' ? 'Admin' : 'Student' %>: <%= log.actor_name %></div>
                   <div><%= actionLabels[log.action] || log.action %></div>
-                  <div><%= log.request_number || '—' %></div>
-                  <div><%= log.details || '—' %></div>
+                  <div><%= log.request_number || '�' %></div>
+                  <div><%= log.details || '�' %></div>
                 </div>
               <% }) %>
             </div>
