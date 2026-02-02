@@ -1,116 +1,102 @@
-﻿# RoboClub Modules Lending System
+# RoboClub Modules Lending System
 
-Веб‑система для регистрации студентов и оформления заявок на выдачу модулей робоклуба с подтверждением администратора.
+Web system for student registration and module lending requests with admin approval.
 
-## Быстрый старт
+## Quick start
 
-1. Подготовьте переменные окружения (пример для PowerShell):
+1. Prepare environment variables (PowerShell example):
 
-   ```bash
-   set DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/postgres
-   set SUPABASE_URL=https://your-project.supabase.co
-   set SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
-   set SUPABASE_STORAGE_BUCKET=student-photos
-   set SESSION_SECRET=your_secret
-   ```
+   $env:DATABASE_URL="postgresql://postgres:password@db.example.supabase.co:5432/postgres"
+   $env:SUPABASE_URL="https://YOUR_PROJECT.supabase.co"
+   $env:SUPABASE_SERVICE_ROLE_KEY="YOUR_SERVICE_ROLE_KEY"
+   $env:SUPABASE_STORAGE_BUCKET="student-photos"
+   $env:SESSION_SECRET="change-me"
 
-   Для локального Postgres без SSL можно добавить:
+   For local Postgres without SSL you can add:
 
-   ```bash
-   set DATABASE_SSL=false
-   ```
+   $env:DATABASE_SSL="false"
 
-2. Установите зависимости:
+2. Install dependencies:
 
-   ```bash
    npm install
-   ```
 
-3. Запустите сервер:
+3. Start the server:
 
-   ```bash
-   npm run start
-   ```
+   npm start
 
-4. Откройте `http://localhost:3000`.
+4. Open http://localhost:3000
 
-## Данные по умолчанию
+## Default data
 
-При первом запуске создается администратор:
+On first run an admin user is created:
 
-- Логин: `admin`
-- Пароль: `admin123`
+- Username: `admin`
+- Password: `admin123`
 
-Измените их через переменные окружения:
+Change them via environment variables:
 
-```bash
-set ADMIN_USER=your_admin
-set ADMIN_PASS=strong_password
-set SESSION_SECRET=your_secret
-```
+- `ADMIN_USER`
+- `ADMIN_PASS`
 
-## Что реализовано в MVP
+## MVP features
 
-- Регистрация и вход студентов (уникальный studentId)
-- Каталог модулей и корзина
-- Создание заявок с обязательной причиной
-- Статусы: На рассмотрении / Одобрено / Отклонено / Выдано
-- Админ‑панель для обработки заявок
-- Управление каталогом модулей
-- Логи действий админа (audit_logs)
+- Student registration and login (unique studentId)
+- Modules catalog and cart
+- Requests with mandatory reason
+- Statuses: Pending / Approved / Rejected / Issued / Returned
+- Admin panel for request processing
+- Catalog management
+- Admin audit logs (audit_logs)
 
-## Структура
+## Structure
 
-- `server.js` — основной сервер и маршруты
-- `views/` — EJS‑шаблоны интерфейса
-- `public/` — стили и статические файлы
-- Supabase (PostgreSQL) — основная база данных
+- `server.js` - main server and routes
+- `views/` - EJS templates
+- `public/` - styles and static files
+- Supabase (PostgreSQL) - primary database
 
-## Примечания по безопасности
+## Security notes
 
-- Пароли хранятся только в хэшированном виде (bcrypt)
-- Добавлен базовый набор заголовков безопасности (helmet)
+- Passwords are stored hashed (bcrypt)
+- Basic security headers enabled (helmet)
 
-## Уведомления в Telegram
+## Telegram notifications
 
-Чтобы получать уведомления о новых заявках, укажите переменные окружения бота и чата:
+To receive notifications about new requests, set bot and chat environment variables:
 
-```bash
-set TELEGRAM_BOT_TOKEN=your_bot_token
-set TELEGRAM_CHAT_ID=your_chat_id
-```
+- `TELEGRAM_BOT_TOKEN`
+- `TELEGRAM_CHAT_ID`
 
-Примечание: бот должен иметь доступ к чату (если это группа — добавьте бота в группу).
+Note: the bot must have access to the chat (if it is a group, add the bot to the group).
 
-## Развертывание на Render (рекомендуется для Windows)
+## Deploy on Render (recommended for Windows)
 
-1. Загрузите проект в GitHub.
-2. В Render: **New → Web Service** и подключите репозиторий.
-3. Укажите команды:
+1. Push the project to GitHub.
+2. In Render: New -> Web Service and connect the repo.
+3. Use commands:
 
-   ```bash
    Build Command: npm install
    Start Command: node server.js
-   ```
 
-4. В Render → Environment добавьте переменные:
+4. In Render -> Environment add variables:
 
-   ```bash
-   DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/postgres
-   SUPABASE_URL=https://your-project.supabase.co
-   SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
-   SUPABASE_STORAGE_BUCKET=student-photos
-   SESSION_SECRET=your_secret
-   ```
+   DATABASE_URL
+   SUPABASE_URL
+   SUPABASE_SERVICE_ROLE_KEY
+   SUPABASE_STORAGE_BUCKET
+   SESSION_SECRET
+   ADMIN_USER
+   ADMIN_PASS
+   TELEGRAM_BOT_TOKEN
+   TELEGRAM_CHAT_ID
 
-5. Нажмите **Deploy**.
+5. Click Deploy.
 
-## Настройка Supabase (вариант без оплаты диска)
+## Supabase setup (free disk alternative)
 
-1. Создайте проект в Supabase.
-2. В **Project Settings → Database** возьмите connection string и задайте `DATABASE_URL`.
-3. В **Project Settings → API** возьмите `SUPABASE_URL` и `SERVICE_ROLE_KEY`.
-4. В **Storage** создайте публичный bucket `student-photos` (или задайте имя в `SUPABASE_STORAGE_BUCKET`).
+1. Create a project in Supabase.
+2. In Project Settings -> Database copy the connection string and set DATABASE_URL.
+3. In Project Settings -> API copy SUPABASE_URL and SERVICE_ROLE_KEY.
+4. In Storage create a public bucket `student-photos` (or set SUPABASE_STORAGE_BUCKET).
 
-Примечание: без `SUPABASE_URL` и `SUPABASE_SERVICE_ROLE_KEY` загрузка фото будет работать только локально (папка `public/uploads`). Ключ `SERVICE_ROLE_KEY` храните только на сервере.
-
+Note: without SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, photo uploads work only locally in public/uploads. Keep SERVICE_ROLE_KEY on the server only.

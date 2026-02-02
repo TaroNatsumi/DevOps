@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+ï»¿<!DOCTYPE html>
 <html lang="en">
   <%- include('../partials/head', { title: 'Logs' }) %>
   <body>
@@ -33,8 +33,8 @@
                   <div><%= formatDate(log.created_at) %></div>
                   <div><%= log.actor_role === 'admin' ? 'Admin' : 'Student' %>: <%= log.actor_name %></div>
                   <div><%= actionLabels[log.action] || log.action %></div>
-                  <div><%= log.request_number || '—' %></div>
-                  <div><%= log.details || '—' %></div>
+                  <div><%= log.request_number || 'N/A' %></div>
+                  <div><%= log.details || 'N/A' %></div>
                 </div>
               <% }) %>
             </div>

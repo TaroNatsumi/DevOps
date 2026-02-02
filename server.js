@@ -1,4 +1,4 @@
-const path = require("path");
+п»їconst path = require("path");
 const fs = require("fs");
 const multer = require("multer");
 const express = require("express");
@@ -831,7 +831,7 @@ app.post("/admin/requests/:id/approve", requireAuth("admin"), asyncHandler(async
     );
   });
 
-  await logAdminAction(req.session.user.id, "approve", requestId, "Заявка одобрена");
+  await logAdminAction(req.session.user.id, "approve", requestId, "Request approved");
   setFlash(req, "success", "Request approved.");
   res.redirect(`/admin/requests/${requestId}`);
 }));
@@ -1262,7 +1262,7 @@ async function sendSms(phone, message) {
   console.warn("SMS service is not configured.");
   return {
     ok: false,
-    message: "SMS service is not configured. Укажите ESKIZ_EMAIL/ESKIZ_PASSWORD или SMS_RU_API_ID."
+    message: "SMS service is not configured. Set ESKIZ_EMAIL/ESKIZ_PASSWORD or SMS_RU_API_ID."
   };
 }
 
@@ -1359,15 +1359,15 @@ async function sendSmsEskiz(phone, message) {
 
 function buildTelegramRequestMessage({ student, requestNumber, reason, items }) {
   const lines = [
-    "\u041d\u043e\u0432\u0430\u044f \u0437\u0430\u044f\u0432\u043a\u0430 \u043d\u0430 \u043c\u043e\u0434\u0443\u043b\u0438",
-    "\u041d\u043e\u043c\u0435\u0440: " + requestNumber,
-    "\u0421\u0442\u0443\u0434\u0435\u043d\u0442: " + student.full_name + " (" + student.student_id + ")",
-    "\u0424\u0430\u043a\u0443\u043b\u044c\u0442\u0435\u0442: " + student.faculty,
-    "\u041a\u0443\u0440\u0441: " + student.course,
-    "\u0413\u0440\u0443\u043f\u043f\u0430: " + student.group_name,
-    "\u0422\u0435\u043b\u0435\u0444\u043e\u043d: " + (student.phone || "\u2014"),
-    "\u041f\u0440\u0438\u0447\u0438\u043d\u0430: " + reason,
-    "\u041c\u043e\u0434\u0443\u043b\u0438:"
+    "New module request",
+    "Request: " + requestNumber,
+    "Student: " + student.full_name + " (" + student.student_id + ")",
+    "Faculty: " + student.faculty,
+    "Course: " + student.course,
+    "Group: " + student.group_name,
+    "Phone: " + (student.phone || "N/A"),
+    "Reason: " + reason,
+    "Modules:"
   ];
 
   items.forEach((item) => {
@@ -1512,15 +1512,15 @@ async function syncCartFromRequest(req) {
     if (!Number.isInteger(id)) continue;
     const qty = Number(rawValue || 0);
     if (!Number.isInteger(qty) || qty < 0) {
-      return { ok: false, message: "\u041d\u0435\u043a\u043e\u0440\u0440\u0435\u043a\u0442\u043d\u043e\u0435 \u043a\u043e\u043b\u0438\u0447\u0435\u0441\u0442\u0432\u043e." };
+      return { ok: false, message: "Invalid quantity." };
     }
 
     const moduleItem = moduleMap.get(id);
     if (!moduleItem || !moduleItem.is_active) {
-      return { ok: false, message: "\u041c\u043e\u0434\u0443\u043b\u044c \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d." };
+      return { ok: false, message: "Module is unavailable." };
     }
     if (qty > moduleItem.available_qty) {
-      return { ok: false, message: "\u041d\u0435\u043b\u044c\u0437\u044f \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u043a\u043e\u043b\u0438\u0447\u0435\u0441\u0442\u0432\u043e \u0431\u043e\u043b\u044c\u0448\u0435 \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u043e\u0433\u043e." };
+      return { ok: false, message: "Cannot select a quantity greater than available." };
     }
 
     if (qty === 0) {
@@ -1608,7 +1608,7 @@ function nowISO() {
 }
 
 function formatDate(value) {
-  if (!value) return "—";
+  if (!value) return "N/A";
   const date = new Date(value);
   return new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",
@@ -1625,8 +1625,84 @@ function formatMoney(value) {
   }).format(amount)} UZS`;
 }
 
+async function migrateRussianModuleText() {
+  const ruAdmin = "\u0410\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440";
+  const ruControllers = "\u041a\u043e\u043d\u0442\u0440\u043e\u043b\u043b\u0435\u0440\u044b";
+  const ruMicrocontroller = "\u041c\u0438\u043a\u0440\u043e\u043a\u043e\u043d\u0442\u0440\u043e\u043b\u043b\u0435\u0440";
+  const ruMicrocontrollers = "\u041c\u0438\u043a\u0440\u043e\u043a\u043e\u043d\u0442\u0440\u043e\u043b\u043b\u0435\u0440\u044b";
+  const ruSbc = "\u041e\u0434\u043d\u043e\u043f\u043b\u0430\u0442\u043d\u044b\u0435 \u041f\u041a";
+  const ruSensors = "\u0414\u0430\u0442\u0447\u0438\u043a\u0438";
+  const ruServo = "\u0421\u0435\u0440\u0432\u043e \u043f\u0440\u0438\u0432\u043e\u0434\u044b";
+  const ruDrivers = "\u0414\u0440\u0430\u0439\u0432\u0435\u0440\u044b";
+  const ruBaseBoard = "\u0411\u0430\u0437\u043e\u0432\u0430\u044f \u043f\u043b\u0430\u0442\u0430 \u043c\u0438\u043a\u0440\u043e\u043a\u043e\u043d\u0442\u0440\u043e\u043b\u043b\u0435\u0440\u0430";
+  const ruSbcDesc = "\u041e\u0434\u043d\u043e\u043f\u043b\u0430\u0442\u043d\u044b\u0439 \u043a\u043e\u043c\u043f\u044c\u044e\u0442\u0435\u0440";
+  const ruUltrasonic = "\u0423\u043b\u044c\u0442\u0440\u0430\u0437\u0432\u0443\u043a\u043e\u0432\u043e\u0439 \u0434\u0430\u0442\u0447\u0438\u043a \u0440\u0430\u0441\u0441\u0442\u043e\u044f\u043d\u0438\u044f";
+  const ruServoDesc = "\u0421\u0435\u0440\u0432\u043e\u043f\u0440\u0438\u0432\u043e\u0434";
+  const ruDriverDesc = "\u0414\u0440\u0430\u0439\u0432\u0435\u0440 \u043c\u043e\u0442\u043e\u0440\u043e\u0432";
+  const ruReason = "\u041f\u0440\u0438\u0447\u0438\u043d\u0430:";
+  const ruModules = "\u041c\u043e\u0434\u0443\u043b\u0438:";
+
+  await dbRun(
+    `UPDATE admins
+     SET full_name = 'Administrator'
+     WHERE full_name = '${ruAdmin}'`
+  );
+
+  await dbRun(
+    `UPDATE activity_logs
+     SET actor_name = REPLACE(actor_name, '${ruAdmin}', 'Administrator')
+     WHERE actor_name LIKE '%' || '${ruAdmin}' || '%'`
+  );
+
+  await dbRun(
+    `UPDATE activity_logs
+     SET details = REPLACE(REPLACE(details, '${ruReason}', 'Reason:'), '${ruModules}', 'Modules:')
+     WHERE details LIKE '%' || '${ruReason}' || '%' OR details LIKE '%' || '${ruModules}' || '%'`
+  );
+
+  await dbRun(
+    `UPDATE audit_logs
+     SET details = CASE action
+       WHEN 'approve' THEN 'Request approved'
+       WHEN 'reject' THEN 'Request rejected'
+       WHEN 'issue' THEN 'Modules issued'
+       WHEN 'return' THEN 'Modules returned'
+       ELSE details
+     END
+     WHERE action IN ('approve','reject','issue','return')`
+  );
+
+  await dbRun(
+    `UPDATE modules
+     SET category = CASE category
+       WHEN '${ruControllers}' THEN 'Controllers'
+       WHEN '${ruMicrocontroller}' THEN 'Microcontrollers'
+       WHEN '${ruMicrocontrollers}' THEN 'Microcontrollers'
+       WHEN '${ruSbc}' THEN 'Single-board computers'
+       WHEN '${ruSensors}' THEN 'Sensors'
+       WHEN '${ruServo}' THEN 'Servo drives'
+       WHEN '${ruDrivers}' THEN 'Drivers'
+       ELSE category
+     END
+     WHERE category IN ('${ruControllers}','${ruMicrocontroller}','${ruMicrocontrollers}','${ruSbc}','${ruSensors}','${ruServo}','${ruDrivers}')`
+  );
+
+  await dbRun(
+    `UPDATE modules
+     SET description = CASE
+       WHEN name = 'Arduino Uno' AND description = '${ruBaseBoard}' THEN 'Microcontroller base board'
+       WHEN name = 'Raspberry Pi 4' AND description = '${ruSbcDesc}' THEN 'Single-board computer'
+       WHEN name = 'HC-SR04' AND description = '${ruUltrasonic}' THEN 'Ultrasonic distance sensor'
+       WHEN name = 'MG996R' AND description = '${ruServoDesc}' THEN 'Servo motor'
+       WHEN name = 'L298N' AND description = '${ruDriverDesc}' THEN 'Motor driver'
+       ELSE description
+     END
+     WHERE name IN ('Arduino Uno','Raspberry Pi 4','HC-SR04','MG996R','L298N')`
+  );
+}
 async function startServer() {
   await initDb();
+  await migrateRussianModuleText();
   await seedDb();
   const port = process.env.PORT || 3000;
   app.listen(port, () => {

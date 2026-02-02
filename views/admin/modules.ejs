@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
   <%- include('../partials/head', { title: 'Modules catalog' }) %>
   <body>
@@ -56,9 +56,9 @@
                 <label class="field-label">Sort</label>
                 <select name="sort">
                   <option value="name" <%= filters?.sort === 'name' ? 'selected' : '' %>>By name</option>
-                  <option value="priceAsc" <%= filters?.sort === 'priceAsc' ? 'selected' : '' %>>Price ^</option>
-                  <option value="priceDesc" <%= filters?.sort === 'priceDesc' ? 'selected' : '' %>>Price v</option>
-                  <option value="stockDesc" <%= filters?.sort === 'stockDesc' ? 'selected' : '' %>>Stock v</option>
+                  <option value="priceAsc" <%= filters?.sort === 'priceAsc' ? 'selected' : '' %>>Price ↑</option>
+                  <option value="priceDesc" <%= filters?.sort === 'priceDesc' ? 'selected' : '' %>>Price ↓</option>
+                  <option value="stockDesc" <%= filters?.sort === 'stockDesc' ? 'selected' : '' %>>Stock ↓</option>
                 </select>
               </div>
               <div class="filter-actions">
