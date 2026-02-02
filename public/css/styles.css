@@ -331,6 +331,46 @@ p {
   font-size: 14px;
 }
 
+.module__price {
+  font-size: 14px;
+}
+
+.admin-modules-top {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 20px;
+}
+
+.form--grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.form--grid .form__row {
+  margin: 0;
+}
+
+.form--grid .form__row--full {
+  grid-column: 1 / -1;
+}
+
+.policy-check {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.policy-check a {
+  color: #4cc9f0;
+  text-decoration: none;
+  border-bottom: 1px dashed rgba(76, 201, 240, 0.6);
+}
+
+.policy-check a:hover {
+  color: #7bdff6;
+  border-bottom-color: rgba(123, 223, 246, 0.8);
+}
+
 .module__form {
   display: flex;
   gap: 10px;
@@ -422,6 +462,18 @@ p {
   gap: 18px;
 }
 
+.filters-form--inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.filters-form--inline .filter-group {
+  margin-bottom: 0;
+  min-width: 180px;
+}
+
 .filter-actions {
   display: flex;
   gap: 10px;
@@ -466,7 +518,8 @@ label {
 }
 
 input,
-textarea {
+textarea,
+select {
   border: 1px solid var(--line);
   padding: 10px 12px;
   border-radius: 12px;
@@ -744,6 +797,41 @@ textarea {
   letter-spacing: 0.16em;
 }
 
+.details--edit summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(14, 19, 30, 0.8);
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: 0.08em;
+}
+
+.details--edit summary::marker,
+.details--edit summary::-webkit-details-marker {
+  display: none;
+  content: "";
+}
+
+.details--edit[open] summary {
+  margin-bottom: 10px;
+}
+
+.edit-card {
+  background: rgba(14, 19, 30, 0.9);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+}
+
+.details--edit .form--grid {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
 .details[open] {
   padding-top: 8px;
 }
@@ -909,6 +997,17 @@ textarea {
   padding: 24px 48px 32px;
   font-size: 12px;
   color: var(--muted);
+}
+
+.site-footer a {
+  color: var(--text);
+  text-decoration: none;
+  border-bottom: 1px dashed rgba(226, 232, 240, 0.4);
+}
+
+.site-footer a:hover {
+  color: #4cc9f0;
+  border-bottom-color: rgba(76, 201, 240, 0.6);
 }
 
 @keyframes fadeIn {

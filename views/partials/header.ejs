@@ -6,8 +6,9 @@
   <nav class="nav">
     <% if (user && user.role === "student") { %>
       <a class="nav__link" href="/catalog">Каталог</a>
-      <a class="nav__link" href="/cart">Корзина (<%= cartCount %>)</a>
+      <a class="nav__link" href="/cart">Корзина (<span data-cart-count><%= cartCount %></span>)</a>
       <a class="nav__link" href="/requests">Мои заявки</a>
+      <a class="nav__link" href="/policy">Политика</a>
       <form class="nav__form" action="/logout" method="POST">
         <button class="nav__link nav__button" type="submit">Выход</button>
       </form>
@@ -15,6 +16,7 @@
       <a class="nav__link" href="/admin/requests">Заявки</a>
       <a class="nav__link" href="/admin/modules">Каталог</a>
       <a class="nav__link" href="/admin/logs">Логи</a>
+      <a class="nav__link" href="/policy">Политика</a>
       <form class="nav__form" action="/logout" method="POST">
         <button class="nav__link nav__button" type="submit">Выход</button>
       </form>
@@ -22,6 +24,7 @@
       <a class="nav__link" href="/login">Вход студента</a>
       <a class="nav__link" href="/register">Регистрация</a>
       <a class="nav__link" href="/admin/login">Вход админа</a>
+      <a class="nav__link" href="/policy">Политика</a>
     <% } %>
   </nav>
 </header>

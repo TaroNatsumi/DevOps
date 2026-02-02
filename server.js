@@ -4,34 +4,81 @@ const multer = require("multer");
 const express = require("express");
 const session = require("express-session");
 const bcrypt = require("bcryptjs");
-const Database = require("better-sqlite3");
+const { Pool } = require("pg");
+const { createClient } = require("@supabase/supabase-js");
 const helmet = require("helmet");
 require("dotenv").config();
 
 const app = express();
-const dbPath = process.env.DB_PATH
-  ? path.resolve(process.env.DB_PATH)
-  : path.join(__dirname, "db", "data.db");
-const dbDir = path.dirname(dbPath);
-if (!fs.existsSync(dbDir)) {
-  fs.mkdirSync(dbDir, { recursive: true });
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  console.error("DATABASE_URL is required.");
+  process.exit(1);
 }
-const db = new Database(dbPath);
+
+const pool = new Pool({
+  connectionString: databaseUrl,
+  ssl: process.env.DATABASE_SSL === "false" ? false : { rejectUnauthorized: false }
+});
+
+pool.on("error", (err) => {
+  console.error("Postgres pool error", err);
+});
+
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const storageBucket = process.env.SUPABASE_STORAGE_BUCKET || "student-photos";
+const useSupabaseStorage = Boolean(supabaseUrl && supabaseKey);
+const supabase = useSupabaseStorage ? createClient(supabaseUrl, supabaseKey) : null;
+
+const asyncHandler = (fn) => (req, res, next) =>
+  Promise.resolve(fn(req, res, next)).catch(next);
+
+function normalizeSql(sql) {
+  let index = 0;
+  return sql.replace(/\?/g, () => `$${++index}`);
+}
+
+async function dbGet(sql, params = []) {
+  const result = await pool.query(normalizeSql(sql), params);
+  return result.rows[0] || null;
+}
+
+async function dbAll(sql, params = []) {
+  const result = await pool.query(normalizeSql(sql), params);
+  return result.rows;
+}
+
+async function dbRun(sql, params = []) {
+  return pool.query(normalizeSql(sql), params);
+}
+
+async function withTransaction(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const tx = {
+      query: (sql, params = []) => client.query(normalizeSql(sql), params)
+    };
+    const result = await fn(tx);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 const uploadsDir = process.env.UPLOADS_DIR
   ? path.resolve(process.env.UPLOADS_DIR)
   : path.join(__dirname, "public", "uploads");
-if (!fs.existsSync(uploadsDir)) {
+if (!useSupabaseStorage && !fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => cb(null, uploadsDir),
-    filename: (req, file, cb) => {
-      const ext = path.extname(file.originalname || "").toLowerCase();
-      const name = `${Date.now()}-${Math.random().toString(16).slice(2)}${ext}`;
-      cb(null, name);
-    }
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 3 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     if (file.mimetype && file.mimetype.startsWith("image/")) {
@@ -68,8 +115,6 @@ const actionLabels = {
 const captchaTtlMs = 5 * 60 * 1000;
 const telegramTimeoutMs = 6000;
 
-initDb();
-seedDb();
 
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
@@ -77,7 +122,9 @@ app.set("views", path.join(__dirname, "views"));
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.urlencoded({ extended: false }));
 app.use(express.static(path.join(__dirname, "public")));
-app.use("/uploads", express.static(uploadsDir));
+if (!useSupabaseStorage) {
+  app.use("/uploads", express.static(uploadsDir));
+}
 app.use(
   session({
     secret: process.env.SESSION_SECRET || "dev-secret-change",
@@ -93,6 +140,7 @@ app.use((req, res, next) => {
   res.locals.statusClasses = statusClasses;
   res.locals.actionLabels = actionLabels;
   res.locals.formatDate = formatDate;
+  res.locals.formatMoney = formatMoney;
   res.locals.cartCount = getCartCount(req);
   if (req.session.flash) {
     delete req.session.flash;
@@ -108,6 +156,10 @@ app.get("/", (req, res) => {
     return res.redirect("/admin/requests");
   }
   res.render("home");
+});
+
+app.get("/policy", (req, res) => {
+  res.render("policy");
 });
 
 app.get("/register", (req, res) => {
@@ -143,7 +195,7 @@ app.post("/captcha/verify", (req, res) => {
   return res.json({ ok: true, message: "Капча подтверждена." });
 });
 
-app.post("/register", uploadPhoto, (req, res) => {
+app.post("/register", uploadPhoto, asyncHandler(async (req, res) => {
   const {
     fullName,
     studentId,
@@ -152,7 +204,8 @@ app.post("/register", uploadPhoto, (req, res) => {
     group,
     phone,
     password,
-    passwordConfirm
+    passwordConfirm,
+    policyAccepted
   } = req.body;
 
   const errors = [];
@@ -160,7 +213,6 @@ app.post("/register", uploadPhoto, (req, res) => {
   const courseValue = course?.trim();
   const groupValue = group?.trim();
   const phoneValue = phone?.trim();
-  const photoPath = req.file ? `/uploads/${req.file.filename}` : null;
 
   if (!fullName?.trim()) errors.push("Введите ФИО.");
   if (!studentIdValue) errors.push("Введите студенческий ID.");
@@ -184,64 +236,64 @@ app.post("/register", uploadPhoto, (req, res) => {
     errors.push("Пароль должен быть не короче 6 символов.");
   if (password !== passwordConfirm)
     errors.push("Пароли не совпадают.");
+  if (policyAccepted !== "1") {
+    errors.push("Подтвердите ознакомление с политикой ответственности.");
+  }
 
   if (errors.length) {
-    if (req.file) {
-      try {
-        fs.unlinkSync(path.join(uploadsDir, req.file.filename));
-      } catch (err) {
-        console.error("Failed to удалить файл фото", err);
-      }
-    }
     setFlash(req, "error", errors.join(" "));
     return res.redirect("/register");
   }
 
-  const existing = db
-    .prepare("SELECT id FROM students WHERE student_id = ?")
-    .get(studentIdValue);
+  const existing = await dbGet(
+    "SELECT id FROM students WHERE student_id = ?",
+    [studentIdValue]
+  );
   if (existing) {
-    if (req.file) {
-      try {
-        fs.unlinkSync(path.join(uploadsDir, req.file.filename));
-      } catch (err) {
-        console.error("Failed to удалить файл фото", err);
-      }
-    }
     setFlash(req, "error", "Студенческий ID уже зарегистрирован.");
     return res.redirect("/register");
   }
 
+  let photoPath = null;
+  if (req.file) {
+    try {
+      photoPath = await savePhoto(req.file);
+    } catch (err) {
+      console.error("Photo upload error", err);
+      setFlash(req, "error", "Не удалось загрузить фото.");
+      return res.redirect("/register");
+    }
+  }
+
   const passwordHash = bcrypt.hashSync(password, 10);
-  const stmt = db.prepare(
+  await dbRun(
     `INSERT INTO students
       (full_name, student_id, faculty, course, group_name, phone, photo_url, password_hash, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-
-  stmt.run(
-    fullName.trim(),
-    studentIdValue,
-    faculty.trim(),
-    courseValue,
-    groupValue,
-    phoneValue || null,
-    photoPath,
-    passwordHash,
-    nowISO()
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      fullName.trim(),
+      studentIdValue,
+      faculty.trim(),
+      courseValue,
+      groupValue,
+      phoneValue || null,
+      photoPath,
+      passwordHash,
+      nowISO()
+    ]
   );
   req.session.captcha = null;
   req.session.captchaVerified = false;
 
   setFlash(req, "success", "Регистрация завершена. Войдите в систему.");
   res.redirect("/login");
-});
+}));
 
 app.get("/login", (req, res) => {
   res.render("login");
 });
 
-app.post("/login", (req, res) => {
+app.post("/login", asyncHandler(async (req, res) => {
   const { studentId, password } = req.body;
   const studentIdValue = studentId?.trim();
   if (!studentIdValue || !password) {
@@ -253,9 +305,10 @@ app.post("/login", (req, res) => {
     return res.redirect("/login");
   }
 
-  const student = db
-    .prepare("SELECT * FROM students WHERE student_id = ?")
-    .get(studentIdValue);
+  const student = await dbGet(
+    "SELECT * FROM students WHERE student_id = ?",
+    [studentIdValue]
+  );
   if (!student) {
     setFlash(req, "error", "Неверный ID или пароль.");
     return res.redirect("/login");
@@ -273,7 +326,7 @@ app.post("/login", (req, res) => {
     name: student.full_name
   };
   res.redirect("/catalog");
-});
+}));
 
 app.post("/logout", (req, res) => {
   req.session.destroy(() => {
@@ -281,35 +334,75 @@ app.post("/logout", (req, res) => {
   });
 });
 
-app.get("/catalog", requireAuth("student"), (req, res) => {
+app.get("/catalog", requireAuth("student"), asyncHandler(async (req, res) => {
   const search = req.query.q?.trim();
   const inStock = req.query.inStock === "1";
-  let query = "SELECT * FROM modules WHERE is_active = 1";
+  const category = req.query.category?.trim();
+  const minPriceRaw = req.query.minPrice?.trim();
+  const maxPriceRaw = req.query.maxPrice?.trim();
+  const sort = req.query.sort?.trim();
+
+  const minPrice = minPriceRaw ? Number(minPriceRaw.replace(",", ".")) : null;
+  const maxPrice = maxPriceRaw ? Number(maxPriceRaw.replace(",", ".")) : null;
+
+  let query = "SELECT * FROM modules WHERE is_active = true";
   const params = [];
 
   if (search) {
-    query += " AND (name LIKE ? OR description LIKE ?)";
+    query += " AND (name ILIKE ? OR description ILIKE ?)";
     params.push(`%${search}%`, `%${search}%`);
   }
   if (inStock) {
     query += " AND available_qty > 0";
   }
-  query += " ORDER BY name";
+  if (category && category !== "all") {
+    query += " AND category = ?";
+    params.push(category);
+  }
+  if (Number.isFinite(minPrice)) {
+    query += " AND price >= ?";
+    params.push(minPrice);
+  }
+  if (Number.isFinite(maxPrice)) {
+    query += " AND price <= ?";
+    params.push(maxPrice);
+  }
 
-  const modules = db.prepare(query).all(...params);
+  const sortMap = {
+    name: "name",
+    priceAsc: "price ASC",
+    priceDesc: "price DESC",
+    stockDesc: "available_qty DESC"
+  };
+  const sortKey = sortMap[sort] ? sort : "name";
+  query += ` ORDER BY ${sortMap[sortKey]}`;
+
+  const modules = await dbAll(query, params);
+  const categories = (await dbAll(
+    "SELECT DISTINCT category FROM modules WHERE category IS NOT NULL AND category <> '' ORDER BY category"
+  )).map((row) => row.category);
   res.render("catalog", {
     modules,
     cart: getCart(req),
-    filters: { q: search || "", inStock }
+    categories,
+    filters: {
+      q: search || "",
+      inStock,
+      category: category || "all",
+      minPrice: minPriceRaw || "",
+      maxPrice: maxPriceRaw || "",
+      sort: sortKey
+    }
   });
-});
+}));
 
-app.post("/cart/add", requireAuth("student"), (req, res) => {
+app.post("/cart/add", requireAuth("student"), asyncHandler(async (req, res) => {
   const moduleId = Number(req.body.moduleId);
   const qty = Number(req.body.qty || 1);
-  const moduleItem = db
-    .prepare("SELECT * FROM modules WHERE id = ? AND is_active = 1")
-    .get(moduleId);
+  const moduleItem = await dbGet(
+    "SELECT * FROM modules WHERE id = ? AND is_active = true",
+    [moduleId]
+  );
 
   if (!moduleItem) {
     setFlash(req, "error", "Модуль недоступен.");
@@ -337,26 +430,34 @@ app.post("/cart/add", requireAuth("student"), (req, res) => {
   cart[moduleId] = newQty;
   setFlash(req, "success", "Модуль добавлен в корзину.");
   res.redirect("/catalog");
-});
+}));
 
-app.get("/cart", requireAuth("student"), (req, res) => {
-  const cartItems = buildCartItems(req);
+app.get("/cart", requireAuth("student"), asyncHandler(async (req, res) => {
+  const cartItems = await buildCartItems(req);
   res.render("cart", { cartItems });
-});
+}));
 
-app.post("/cart/update", requireAuth("student"), (req, res) => {
+app.post("/cart/update", requireAuth("student"), asyncHandler(async (req, res) => {
   const moduleId = Number(req.body.moduleId);
   const qty = Number(req.body.qty || 0);
-  const moduleItem = db
-    .prepare("SELECT * FROM modules WHERE id = ? AND is_active = 1")
-    .get(moduleId);
+  const wantsJson = req.xhr || (req.get("accept") || "").includes("application/json");
+  const moduleItem = await dbGet(
+    "SELECT * FROM modules WHERE id = ? AND is_active = true",
+    [moduleId]
+  );
 
   if (!moduleItem) {
+    if (wantsJson) {
+      return res.status(400).json({ ok: false, message: "Модуль недоступен." });
+    }
     setFlash(req, "error", "Модуль недоступен.");
     return res.redirect("/cart");
   }
 
   if (!Number.isInteger(qty) || qty < 0) {
+    if (wantsJson) {
+      return res.status(400).json({ ok: false, message: "Некорректное количество." });
+    }
     setFlash(req, "error", "Некорректное количество.");
     return res.redirect("/cart");
   }
@@ -366,6 +467,12 @@ app.post("/cart/update", requireAuth("student"), (req, res) => {
   if (qty === 0) {
     delete cart[moduleId];
   } else if (qty > moduleItem.available_qty) {
+    if (wantsJson) {
+      return res.status(400).json({
+        ok: false,
+        message: "Нельзя выбрать количество больше доступного."
+      });
+    }
     setFlash(
       req,
       "error",
@@ -376,26 +483,71 @@ app.post("/cart/update", requireAuth("student"), (req, res) => {
     cart[moduleId] = qty;
   }
 
+  if (wantsJson) {
+    const cartItems = await buildCartItems(req);
+    const totalCost = cartItems.reduce(
+      (sum, item) => sum + Number(item.price || 0) * item.qty,
+      0
+    );
+    const item = cartItems.find((entry) => entry.id === moduleId);
+    return res.json({
+      ok: true,
+      message: "Корзина обновлена.",
+      cartCount: getCartCount(req),
+      itemsCount: cartItems.length,
+      totalCostFormatted: formatMoney(totalCost),
+      removedId: qty === 0 ? moduleId : null,
+      item: item
+        ? {
+            id: item.id,
+            qty: item.qty,
+            totalFormatted: formatMoney((item.price || 0) * item.qty)
+          }
+        : null
+    });
+  }
+
   setFlash(req, "success", "Корзина обновлена.");
   res.redirect("/cart");
-});
+}));
 
-app.post("/cart/remove", requireAuth("student"), (req, res) => {
+app.post("/cart/remove", requireAuth("student"), asyncHandler(async (req, res) => {
   const moduleId = Number(req.body.moduleId);
+  const wantsJson = req.xhr || (req.get("accept") || "").includes("application/json");
   const cart = getCart(req);
   delete cart[moduleId];
+  if (wantsJson) {
+    const cartItems = await buildCartItems(req);
+    const totalCost = cartItems.reduce(
+      (sum, item) => sum + Number(item.price || 0) * item.qty,
+      0
+    );
+    return res.json({
+      ok: true,
+      message: "Модуль удален из корзины.",
+      cartCount: getCartCount(req),
+      itemsCount: cartItems.length,
+      totalCostFormatted: formatMoney(totalCost),
+      removedId: moduleId
+    });
+  }
+
   setFlash(req, "success", "Модуль удален из корзины.");
   res.redirect("/cart");
-});
+}));
 
-app.post("/requests", requireAuth("student"), (req, res) => {
+app.post("/requests", requireAuth("student"), asyncHandler(async (req, res) => {
   const reason = req.body.reason?.trim();
-  const syncResult = syncCartFromRequest(req);
+  if (req.body.policyAccepted !== "1") {
+    setFlash(req, "error", "Подтвердите ознакомление с политикой ответственности.");
+    return res.redirect("/cart");
+  }
+  const syncResult = await syncCartFromRequest(req);
   if (!syncResult.ok) {
     setFlash(req, "error", syncResult.message);
     return res.redirect("/cart");
   }
-  const cartItems = buildCartItems(req);
+  const cartItems = await buildCartItems(req);
 
   if (!cartItems.length) {
     setFlash(req, "error", "Корзина пуста.");
@@ -415,51 +567,48 @@ app.post("/requests", requireAuth("student"), (req, res) => {
     return res.redirect("/cart");
   }
 
-  const requestNumber = generateRequestNumber();
-  const createRequest = db.transaction(() => {
-    const requestStmt = db.prepare(
+  const requestNumber = await generateRequestNumber();
+  const requestId = await withTransaction(async (tx) => {
+    const result = await tx.query(
       `INSERT INTO requests
         (request_number, student_id, status, reason_text, created_at)
-       VALUES (?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?)
+       RETURNING id`,
+      [requestNumber, req.session.user.id, "pending", reason, nowISO()]
     );
-    const result = requestStmt.run(
-      requestNumber,
-      req.session.user.id,
-      "pending",
-      reason,
-      nowISO()
-    );
-
-    const requestId = result.lastInsertRowid;
-    const itemStmt = db.prepare(
-      "INSERT INTO request_items (request_id, module_id, qty) VALUES (?, ?, ?)"
-    );
-
+    const createdId = result.rows[0].id;
     for (const item of cartItems) {
-      itemStmt.run(requestId, item.id, item.qty);
+      await tx.query(
+        "INSERT INTO request_items (request_id, module_id, qty) VALUES (?, ?, ?)",
+        [createdId, item.id, item.qty]
+      );
     }
-
-    return requestId;
+    return createdId;
   });
-
-  const requestId = createRequest();
   req.session.cart = {};
-  const student = db
-    .prepare(
-      `SELECT full_name, student_id, faculty, course, group_name, phone
-       FROM students
-       WHERE id = ?`
-    )
-    .get(req.session.user.id);
+  const student = await dbGet(
+    `SELECT full_name, student_id, faculty, course, group_name, phone
+     FROM students
+     WHERE id = ?`,
+    [req.session.user.id]
+  );
 
   if (student) {
     const actorName = `${student.full_name} (${student.student_id})`;
     const itemsSummary = cartItems
       .map((item) => `${item.name} x${item.qty}`)
       .join(", ");
-    logActivity("student", actorName, "request_create", requestId,
-      `\u041f\u0440\u0438\u0447\u0438\u043d\u0430: ${reason}. \u041c\u043e\u0434\u0443\u043b\u0438: ${itemsSummary}`
-    );
+    try {
+      await logActivity(
+        "student",
+        actorName,
+        "request_create",
+        requestId,
+        `\u041f\u0440\u0438\u0447\u0438\u043d\u0430: ${reason}. \u041c\u043e\u0434\u0443\u043b\u0438: ${itemsSummary}`
+      );
+    } catch (err) {
+      console.error("Activity log error", err);
+    }
 
     const telegramMessage = buildTelegramRequestMessage({
       student,
@@ -475,44 +624,44 @@ app.post("/requests", requireAuth("student"), (req, res) => {
 
   setFlash(req, "success", "Заявка отправлена на рассмотрение.");
   res.redirect("/requests");
-});
+}));
 
-app.get("/requests", requireAuth("student"), (req, res) => {
-  const requests = db
-    .prepare(
-      `SELECT r.*, s.full_name
-       FROM requests r
-       JOIN students s ON s.id = r.student_id
-       WHERE r.student_id = ?
-       ORDER BY r.created_at DESC`
-    )
-    .all(req.session.user.id);
+app.get("/requests", requireAuth("student"), asyncHandler(async (req, res) => {
+  const requests = await dbAll(
+    `SELECT r.*, s.full_name
+     FROM requests r
+     JOIN students s ON s.id = r.student_id
+     WHERE r.student_id = ?
+     ORDER BY r.created_at DESC`,
+    [req.session.user.id]
+  );
   res.render("requests", { requests });
-});
+}));
 
-app.get("/requests/:id", requireAuth("student"), (req, res) => {
+app.get("/requests/:id", requireAuth("student"), asyncHandler(async (req, res) => {
   const requestId = Number(req.params.id);
-  const request = getRequestWithItems(requestId);
+  const request = await getRequestWithItems(requestId);
   if (!request || request.student_id !== req.session.user.id) {
     return res.status(404).render("not-found");
   }
   res.render("request-details", { request, isAdmin: false });
-});
+}));
 
 app.get("/admin/login", (req, res) => {
   res.render("admin/login");
 });
 
-app.post("/admin/login", (req, res) => {
+app.post("/admin/login", asyncHandler(async (req, res) => {
   const { username, password } = req.body;
   if (!username?.trim() || !password) {
     setFlash(req, "error", "Введите логин и пароль.");
     return res.redirect("/admin/login");
   }
 
-  const admin = db
-    .prepare("SELECT * FROM admins WHERE username = ?")
-    .get(username.trim());
+  const admin = await dbGet(
+    "SELECT * FROM admins WHERE username = ?",
+    [username.trim()]
+  );
   if (!admin) {
     setFlash(req, "error", "Неверный логин или пароль.");
     return res.redirect("/admin/login");
@@ -530,41 +679,82 @@ app.post("/admin/login", (req, res) => {
     name: admin.full_name
   };
   res.redirect("/admin/requests");
-});
+}));
 
 app.get("/admin", requireAuth("admin"), (req, res) => {
   res.redirect("/admin/requests");
 });
 
-app.get("/admin/requests", requireAuth("admin"), (req, res) => {
-  const statusFilter = req.query.status;
-  let query =
-    "SELECT r.*, s.full_name, s.student_id FROM requests r JOIN students s ON s.id = r.student_id";
-  const params = [];
-  if (statusFilter && statusLabels[statusFilter]) {
-    query += " WHERE r.status = ?";
-    params.push(statusFilter);
-  }
-  query += " ORDER BY r.created_at DESC";
-  const requests = db.prepare(query).all(...params);
+app.get("/admin/requests", requireAuth("admin"), asyncHandler(async (req, res) => {
+  const statusFilter = statusLabels[req.query.status] ? req.query.status : "";
+  const search = req.query.q?.trim();
+  const dateFrom = req.query.from?.trim();
+  const dateTo = req.query.to?.trim();
 
-  const counters = db
-    .prepare(
-      "SELECT status, COUNT(*) as count FROM requests GROUP BY status"
-    )
-    .all();
-  const totalCount = db
-    .prepare("SELECT COUNT(*) as count FROM requests")
-    .get().count;
+  const baseQuery =
+    "SELECT r.*, s.full_name, s.student_id FROM requests r JOIN students s ON s.id = r.student_id";
+  const baseFilters = [];
+  const baseParams = [];
+
+  if (search) {
+    baseFilters.push(
+      "(r.request_number ILIKE ? OR s.full_name ILIKE ? OR s.student_id ILIKE ?)"
+    );
+    baseParams.push(`%${search}%`, `%${search}%`, `%${search}%`);
+  }
+  if (dateFrom) {
+    baseFilters.push("r.created_at::date >= ?");
+    baseParams.push(dateFrom);
+  }
+  if (dateTo) {
+    baseFilters.push("r.created_at::date <= ?");
+    baseParams.push(dateTo);
+  }
+
+  const baseWhere = baseFilters.length ? " WHERE " + baseFilters.join(" AND ") : "";
+  const statusWhere = statusFilter
+    ? (baseWhere ? " AND r.status = ?" : " WHERE r.status = ?")
+    : "";
+  const requestParams = statusFilter ? [...baseParams, statusFilter] : baseParams;
+
+  const requests = await dbAll(
+    `${baseQuery}${baseWhere}${statusWhere} ORDER BY r.created_at DESC`,
+    requestParams
+  );
+
+  const counters = (await dbAll(
+    `SELECT r.status, COUNT(*) as count
+     FROM requests r
+     JOIN students s ON s.id = r.student_id${baseWhere}
+     GROUP BY r.status`,
+    baseParams
+  )).map((item) => ({ ...item, count: Number(item.count) }));
+  const totalRow = await dbGet(
+    `SELECT COUNT(*) as count FROM requests r JOIN students s ON s.id = r.student_id${baseWhere}`,
+    baseParams
+  );
+  const totalCount = totalRow ? Number(totalRow.count) : 0;
+
+  const queryParams = new URLSearchParams();
+  if (search) queryParams.set("q", search);
+  if (dateFrom) queryParams.set("from", dateFrom);
+  if (dateTo) queryParams.set("to", dateTo);
+
   res.render("admin/requests", {
     requests,
     statusFilter,
     counters,
-    totalCount
+    totalCount,
+    filters: {
+      q: search || "",
+      from: dateFrom || "",
+      to: dateTo || "",
+      queryString: queryParams.toString()
+    }
   });
-});
+}));
 
-app.get("/admin/telegram/test", requireAuth("admin"), async (req, res) => {
+app.get("/admin/telegram/test", requireAuth("admin"), asyncHandler(async (req, res) => {
   const token = (process.env.TELEGRAM_BOT_TOKEN || "").trim();
   const chatId = (process.env.TELEGRAM_CHAT_ID || "").toString().trim();
   if (!token || !chatId) {
@@ -580,33 +770,31 @@ app.get("/admin/telegram/test", requireAuth("admin"), async (req, res) => {
     setFlash(req, "error", result.message || "\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0435 \u0432 Telegram.");
   }
   res.redirect("/admin/requests");
-});
+}));
 
-app.get("/admin/logs", requireAuth("admin"), (req, res) => {
-  const logs = db
-    .prepare(
-      `SELECT l.*, r.request_number
-       FROM activity_logs l
-       LEFT JOIN requests r ON r.id = l.request_id
-       ORDER BY l.created_at DESC
-       LIMIT 200`
-    )
-    .all();
+app.get("/admin/logs", requireAuth("admin"), asyncHandler(async (req, res) => {
+  const logs = await dbAll(
+    `SELECT l.*, r.request_number
+     FROM activity_logs l
+     LEFT JOIN requests r ON r.id = l.request_id
+     ORDER BY l.created_at DESC
+     LIMIT 200`
+  );
   res.render("admin/logs", { logs });
-});
+}));
 
-app.get("/admin/requests/:id", requireAuth("admin"), (req, res) => {
+app.get("/admin/requests/:id", requireAuth("admin"), asyncHandler(async (req, res) => {
   const requestId = Number(req.params.id);
-  const request = getRequestWithItems(requestId);
+  const request = await getRequestWithItems(requestId);
   if (!request) {
     return res.status(404).render("not-found");
   }
   res.render("admin/request-details", { request });
-});
+}));
 
-app.post("/admin/requests/:id/approve", requireAuth("admin"), (req, res) => {
+app.post("/admin/requests/:id/approve", requireAuth("admin"), asyncHandler(async (req, res) => {
   const requestId = Number(req.params.id);
-  const request = getRequestWithItems(requestId);
+  const request = await getRequestWithItems(requestId);
   if (!request) {
     return res.status(404).render("not-found");
   }
@@ -627,32 +815,31 @@ app.post("/admin/requests/:id/approve", requireAuth("admin"), (req, res) => {
     return res.redirect(`/admin/requests/${requestId}`);
   }
 
-  const approveTx = db.transaction(() => {
-    const updateModule = db.prepare(
-      "UPDATE modules SET available_qty = available_qty - ? WHERE id = ?"
-    );
+  await withTransaction(async (tx) => {
     for (const item of request.items) {
-      updateModule.run(item.qty, item.module_id);
+      await tx.query(
+        "UPDATE modules SET available_qty = available_qty - ? WHERE id = ?",
+        [item.qty, item.module_id]
+      );
     }
 
-    db.prepare(
+    await tx.query(
       `UPDATE requests
        SET status = ?, decided_at = ?, decided_by_admin_id = ?
-       WHERE id = ?`
-    ).run("approved", nowISO(), req.session.user.id, requestId);
-
-    logAdminAction(req.session.user.id, "approve", requestId, "Заявка одобрена");
+       WHERE id = ?`,
+      ["approved", nowISO(), req.session.user.id, requestId]
+    );
   });
 
-  approveTx();
+  await logAdminAction(req.session.user.id, "approve", requestId, "Заявка одобрена");
   setFlash(req, "success", "Заявка одобрена.");
   res.redirect(`/admin/requests/${requestId}`);
-});
+}));
 
-app.post("/admin/requests/:id/reject", requireAuth("admin"), (req, res) => {
+app.post("/admin/requests/:id/reject", requireAuth("admin"), asyncHandler(async (req, res) => {
   const requestId = Number(req.params.id);
   const rejectReason = req.body.rejectReason?.trim();
-  const request = getRequestWithItems(requestId);
+  const request = await getRequestWithItems(requestId);
   if (!request) {
     return res.status(404).render("not-found");
   }
@@ -665,20 +852,21 @@ app.post("/admin/requests/:id/reject", requireAuth("admin"), (req, res) => {
     return res.redirect(`/admin/requests/${requestId}`);
   }
 
-  db.prepare(
+  await dbRun(
     `UPDATE requests
      SET status = ?, decided_at = ?, decided_by_admin_id = ?, reject_reason = ?
-     WHERE id = ?`
-  ).run("rejected", nowISO(), req.session.user.id, rejectReason, requestId);
+     WHERE id = ?`,
+    ["rejected", nowISO(), req.session.user.id, rejectReason, requestId]
+  );
 
-  logAdminAction(req.session.user.id, "reject", requestId, rejectReason);
+  await logAdminAction(req.session.user.id, "reject", requestId, rejectReason);
   setFlash(req, "success", "Заявка отклонена.");
   res.redirect(`/admin/requests/${requestId}`);
-});
+}));
 
-app.post("/admin/requests/:id/issue", requireAuth("admin"), (req, res) => {
+app.post("/admin/requests/:id/issue", requireAuth("admin"), asyncHandler(async (req, res) => {
   const requestId = Number(req.params.id);
-  const request = getRequestWithItems(requestId);
+  const request = await getRequestWithItems(requestId);
   if (!request) {
     return res.status(404).render("not-found");
   }
@@ -687,20 +875,21 @@ app.post("/admin/requests/:id/issue", requireAuth("admin"), (req, res) => {
     return res.redirect(`/admin/requests/${requestId}`);
   }
 
-  db.prepare(
+  await dbRun(
     `UPDATE requests
      SET status = ?, issued_at = ?
-     WHERE id = ?`
-  ).run("issued", nowISO(), requestId);
+     WHERE id = ?`,
+    ["issued", nowISO(), requestId]
+  );
 
-  logAdminAction(req.session.user.id, "issue", requestId, "Модули выданы");
+  await logAdminAction(req.session.user.id, "issue", requestId, "Модули выданы");
   setFlash(req, "success", "Статус обновлен на Выдано.");
   res.redirect(`/admin/requests/${requestId}`);
-});
+}));
 
-app.post("/admin/requests/:id/return", requireAuth("admin"), (req, res) => {
+app.post("/admin/requests/:id/return", requireAuth("admin"), asyncHandler(async (req, res) => {
   const requestId = Number(req.params.id);
-  const request = getRequestWithItems(requestId);
+  const request = await getRequestWithItems(requestId);
   if (!request) {
     return res.status(404).render("not-found");
   }
@@ -709,34 +898,96 @@ app.post("/admin/requests/:id/return", requireAuth("admin"), (req, res) => {
     return res.redirect(`/admin/requests/${requestId}`);
   }
 
-  const returnTx = db.transaction(() => {
-    const updateModule = db.prepare(
-      "UPDATE modules SET available_qty = available_qty + ? WHERE id = ?"
-    );
+  await withTransaction(async (tx) => {
     for (const item of request.items) {
-      updateModule.run(item.qty, item.module_id);
+      await tx.query(
+        "UPDATE modules SET available_qty = available_qty + ? WHERE id = ?",
+        [item.qty, item.module_id]
+      );
     }
 
-    db.prepare(
+    await tx.query(
       `UPDATE requests
        SET status = ?, returned_at = ?
-       WHERE id = ?`
-    ).run("returned", nowISO(), requestId);
-
-    logAdminAction(req.session.user.id, "return", requestId, "Модули возвращены");
+       WHERE id = ?`,
+      ["returned", nowISO(), requestId]
+    );
   });
 
-  returnTx();
+  await logAdminAction(req.session.user.id, "return", requestId, "Модули возвращены");
   setFlash(req, "success", "Статус обновлен на Возвращено.");
   res.redirect(`/admin/requests/${requestId}`);
-});
-app.get("/admin/modules", requireAuth("admin"), (req, res) => {
-  const modules = db.prepare("SELECT * FROM modules ORDER BY name").all();
-  res.render("admin/modules", { modules });
-});
+}));
+app.get("/admin/modules", requireAuth("admin"), asyncHandler(async (req, res) => {
+  const search = req.query.q?.trim();
+  const inStock = req.query.inStock === "1";
+  const active = req.query.active || "all";
+  const category = req.query.category?.trim();
+  const minPriceRaw = req.query.minPrice?.trim();
+  const maxPriceRaw = req.query.maxPrice?.trim();
+  const sort = req.query.sort?.trim();
 
-app.post("/admin/modules/create", requireAuth("admin"), (req, res) => {
-  const { name, description, availableQty, isActive } = req.body;
+  const minPrice = minPriceRaw ? Number(minPriceRaw.replace(",", ".")) : null;
+  const maxPrice = maxPriceRaw ? Number(maxPriceRaw.replace(",", ".")) : null;
+
+  let query = "SELECT * FROM modules WHERE 1=1";
+  const params = [];
+
+  if (search) {
+    query += " AND (name ILIKE ? OR description ILIKE ?)";
+    params.push(`%${search}%`, `%${search}%`);
+  }
+  if (active === "active") {
+    query += " AND is_active = true";
+  } else if (active === "inactive") {
+    query += " AND is_active = false";
+  }
+  if (category && category !== "all") {
+    query += " AND category = ?";
+    params.push(category);
+  }
+  if (inStock) {
+    query += " AND available_qty > 0";
+  }
+  if (Number.isFinite(minPrice)) {
+    query += " AND price >= ?";
+    params.push(minPrice);
+  }
+  if (Number.isFinite(maxPrice)) {
+    query += " AND price <= ?";
+    params.push(maxPrice);
+  }
+
+  const sortMap = {
+    name: "name",
+    priceAsc: "price ASC",
+    priceDesc: "price DESC",
+    stockDesc: "available_qty DESC"
+  };
+  const sortKey = sortMap[sort] ? sort : "name";
+  query += ` ORDER BY ${sortMap[sortKey]}`;
+
+  const modules = await dbAll(query, params);
+  const categories = (await dbAll(
+    "SELECT DISTINCT category FROM modules WHERE category IS NOT NULL AND category <> '' ORDER BY category"
+  )).map((row) => row.category);
+  res.render("admin/modules", {
+    modules,
+    categories,
+    filters: {
+      q: search || "",
+      inStock,
+      active,
+      category: category || "all",
+      minPrice: minPriceRaw || "",
+      maxPrice: maxPriceRaw || "",
+      sort: sortKey
+    }
+  });
+}));
+
+app.post("/admin/modules/create", requireAuth("admin"), asyncHandler(async (req, res) => {
+  const { name, category, description, availableQty, isActive, price } = req.body;
   if (!name?.trim()) {
     setFlash(req, "error", "Введите название модуля.");
     return res.redirect("/admin/modules");
@@ -748,18 +999,32 @@ app.post("/admin/modules/create", requireAuth("admin"), (req, res) => {
     return res.redirect("/admin/modules");
   }
 
-  db.prepare(
-    `INSERT INTO modules (name, description, available_qty, is_active)
-     VALUES (?, ?, ?, ?)`
-  ).run(name.trim(), description?.trim() || "", qty, isActive ? 1 : 0);
+  const priceValue = parsePrice(price);
+  if (priceValue === null || priceValue < 0) {
+    setFlash(req, "error", "Некорректная стоимость модуля.");
+    return res.redirect("/admin/modules");
+  }
+
+  await dbRun(
+    `INSERT INTO modules (name, category, description, available_qty, is_active, price)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [
+      name.trim(),
+      category?.trim() || null,
+      description?.trim() || "",
+      qty,
+      Boolean(isActive),
+      priceValue
+    ]
+  );
 
   setFlash(req, "success", "Модуль добавлен.");
   res.redirect("/admin/modules");
-});
+}));
 
-app.post("/admin/modules/:id/update", requireAuth("admin"), (req, res) => {
+app.post("/admin/modules/:id/update", requireAuth("admin"), asyncHandler(async (req, res) => {
   const moduleId = Number(req.params.id);
-  const { name, description, availableQty, isActive } = req.body;
+  const { name, category, description, availableQty, isActive, price } = req.body;
   const qty = Number(availableQty || 0);
   if (!name?.trim()) {
     setFlash(req, "error", "Название не может быть пустым.");
@@ -770,29 +1035,40 @@ app.post("/admin/modules/:id/update", requireAuth("admin"), (req, res) => {
     return res.redirect("/admin/modules");
   }
 
-  db.prepare(
+  const priceValue = parsePrice(price);
+  if (priceValue === null || priceValue < 0) {
+    setFlash(req, "error", "Некорректная стоимость модуля.");
+    return res.redirect("/admin/modules");
+  }
+
+  await dbRun(
     `UPDATE modules
-     SET name = ?, description = ?, available_qty = ?, is_active = ?
-     WHERE id = ?`
-  ).run(name.trim(), description?.trim() || "", qty, isActive ? 1 : 0, moduleId);
+     SET name = ?, category = ?, description = ?, available_qty = ?, is_active = ?, price = ?
+     WHERE id = ?`,
+    [
+      name.trim(),
+      category?.trim() || null,
+      description?.trim() || "",
+      qty,
+      Boolean(isActive),
+      priceValue,
+      moduleId
+    ]
+  );
 
   setFlash(req, "success", "Модуль обновлен.");
   res.redirect("/admin/modules");
-});
+}));
 
 app.use((req, res) => {
   res.status(404).render("not-found");
 });
 
-const port = process.env.PORT || 3000;
-app.listen(port, () => {
-  console.log(`RoboClub app is running on http://localhost:${port}`);
-});
 
-function initDb() {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS students (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+async function initDb() {
+  const statements = [
+    `CREATE TABLE IF NOT EXISTS students (
+      id SERIAL PRIMARY KEY,
       full_name TEXT NOT NULL,
       student_id TEXT NOT NULL UNIQUE,
       faculty TEXT NOT NULL,
@@ -801,114 +1077,101 @@ function initDb() {
       phone TEXT,
       photo_url TEXT,
       password_hash TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS admins (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE TABLE IF NOT EXISTS admins (
+      id SERIAL PRIMARY KEY,
       username TEXT NOT NULL UNIQUE,
       full_name TEXT NOT NULL,
       password_hash TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS modules (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE TABLE IF NOT EXISTS modules (
+      id SERIAL PRIMARY KEY,
       name TEXT NOT NULL,
+      category TEXT,
       description TEXT,
       available_qty INTEGER NOT NULL DEFAULT 0,
-      is_active INTEGER NOT NULL DEFAULT 1
-    );
-
-    CREATE TABLE IF NOT EXISTS requests (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      price NUMERIC(12,2) NOT NULL DEFAULT 0
+    )`,
+    `CREATE TABLE IF NOT EXISTS requests (
+      id SERIAL PRIMARY KEY,
       request_number TEXT NOT NULL UNIQUE,
-      student_id INTEGER NOT NULL,
+      student_id INTEGER NOT NULL REFERENCES students(id),
       status TEXT NOT NULL,
       reason_text TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      decided_at TEXT,
-      decided_by_admin_id INTEGER,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      decided_at TIMESTAMPTZ,
+      decided_by_admin_id INTEGER REFERENCES admins(id),
       reject_reason TEXT,
-      issued_at TEXT,
-      returned_at TEXT,
-      FOREIGN KEY (student_id) REFERENCES students (id)
-    );
-
-    CREATE TABLE IF NOT EXISTS request_items (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      request_id INTEGER NOT NULL,
-      module_id INTEGER NOT NULL,
-      qty INTEGER NOT NULL,
-      FOREIGN KEY (request_id) REFERENCES requests (id),
-      FOREIGN KEY (module_id) REFERENCES modules (id)
-    );
-
-    CREATE TABLE IF NOT EXISTS audit_logs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      admin_id INTEGER NOT NULL,
+      issued_at TIMESTAMPTZ,
+      returned_at TIMESTAMPTZ
+    )`,
+    `CREATE TABLE IF NOT EXISTS request_items (
+      id SERIAL PRIMARY KEY,
+      request_id INTEGER NOT NULL REFERENCES requests(id),
+      module_id INTEGER NOT NULL REFERENCES modules(id),
+      qty INTEGER NOT NULL
+    )`,
+    `ALTER TABLE modules ADD COLUMN IF NOT EXISTS category TEXT`,
+    `ALTER TABLE modules ADD COLUMN IF NOT EXISTS price NUMERIC(12,2) DEFAULT 0`,
+    `CREATE TABLE IF NOT EXISTS audit_logs (
+      id SERIAL PRIMARY KEY,
+      admin_id INTEGER NOT NULL REFERENCES admins(id),
       action TEXT NOT NULL,
-      request_id INTEGER NOT NULL,
-      created_at TEXT NOT NULL,
-      details TEXT,
-      FOREIGN KEY (admin_id) REFERENCES admins (id),
-      FOREIGN KEY (request_id) REFERENCES requests (id)
-    );
-
-    CREATE TABLE IF NOT EXISTS activity_logs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      request_id INTEGER NOT NULL REFERENCES requests(id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      details TEXT
+    )`,
+    `CREATE TABLE IF NOT EXISTS activity_logs (
+      id SERIAL PRIMARY KEY,
       actor_role TEXT NOT NULL,
       actor_name TEXT NOT NULL,
       action TEXT NOT NULL,
-      request_id INTEGER,
-      created_at TEXT NOT NULL,
-      details TEXT,
-      FOREIGN KEY (request_id) REFERENCES requests (id)
-    );
-  `);
+      request_id INTEGER REFERENCES requests(id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      details TEXT
+    )`
+  ];
 
-  addColumnIfMissing("requests", "returned_at", "TEXT");
-}
-
-function addColumnIfMissing(tableName, columnName, columnType) {
-  const columns = db.prepare(`PRAGMA table_info(${tableName})`).all();
-  const exists = columns.some((col) => col.name === columnName);
-  if (!exists) {
-    db.prepare(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnType}`).run();
+  for (const statement of statements) {
+    await dbRun(statement);
   }
 }
 
-function seedDb() {
-  const adminCount = db.prepare("SELECT COUNT(*) as count FROM admins").get()
-    .count;
+async function seedDb() {
+  const adminRow = await dbGet("SELECT COUNT(*) as count FROM admins");
+  const adminCount = adminRow ? Number(adminRow.count) : 0;
   if (adminCount === 0) {
     const username = process.env.ADMIN_USER || "admin";
     const password = process.env.ADMIN_PASS || "admin123";
     const passwordHash = bcrypt.hashSync(password, 10);
-    db.prepare(
-      "INSERT INTO admins (username, full_name, password_hash, created_at) VALUES (?, ?, ?, ?)"
-    ).run(username, "Администратор", passwordHash, nowISO());
+    await dbRun(
+      "INSERT INTO admins (username, full_name, password_hash, created_at) VALUES (?, ?, ?, ?)",
+      [username, "Администратор", passwordHash, nowISO()]
+    );
     console.log(
       `Created default admin: ${username} / ${password}. Change via ADMIN_USER/ADMIN_PASS env vars.`
     );
   }
 
-  const moduleCount = db.prepare("SELECT COUNT(*) as count FROM modules").get()
-    .count;
+  const moduleRow = await dbGet("SELECT COUNT(*) as count FROM modules");
+  const moduleCount = moduleRow ? Number(moduleRow.count) : 0;
   if (moduleCount === 0) {
-    const insert = db.prepare(
-      "INSERT INTO modules (name, description, available_qty, is_active) VALUES (?, ?, ?, ?)"
-    );
     const modules = [
-      ["Arduino Uno", "Базовая плата микроконтроллера", 8, 1],
-      ["Raspberry Pi 4", "Одноплатный компьютер", 4, 1],
-      ["HC-SR04", "Ультразвуковой датчик расстояния", 15, 1],
-      ["MG996R", "Сервопривод", 10, 1],
-      ["L298N", "Драйвер моторов", 6, 1]
+      ["Arduino Uno", "Контроллеры", "Базовая плата микроконтроллера", 8, true, 120000],
+      ["Raspberry Pi 4", "Одноплатные ПК", "Одноплатный компьютер", 4, true, 950000],
+      ["HC-SR04", "Датчики", "Ультразвуковой датчик расстояния", 15, true, 35000],
+      ["MG996R", "Серво приводы", "Сервопривод", 10, true, 80000],
+      ["L298N", "Драйверы", "Драйвер моторов", 6, true, 60000]
     ];
 
     for (const moduleItem of modules) {
-      insert.run(...moduleItem);
+      await dbRun(
+        "INSERT INTO modules (name, category, description, available_qty, is_active, price) VALUES (?, ?, ?, ?, ?, ?)",
+        moduleItem
+      );
     }
   }
 }
@@ -927,6 +1190,34 @@ function uploadPhoto(req, res, next) {
   });
 }
 
+async function savePhoto(file) {
+  if (!file) return null;
+
+  const ext = path.extname(file.originalname || "").toLowerCase() || ".jpg";
+  const safeName = `student-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
+
+  if (useSupabaseStorage && supabase) {
+    const objectPath = `students/${safeName}`;
+    const { error } = await supabase.storage
+      .from(storageBucket)
+      .upload(objectPath, file.buffer, {
+        contentType: file.mimetype,
+        upsert: false
+      });
+
+    if (error) {
+      throw error;
+    }
+
+    const { data } = supabase.storage.from(storageBucket).getPublicUrl(objectPath);
+    return data.publicUrl;
+  }
+
+  const fullPath = path.join(uploadsDir, safeName);
+  await fs.promises.writeFile(fullPath, file.buffer);
+  return `/uploads/${safeName}`;
+}
+
 function isDigits(value) {
   return /^\d+$/.test(value);
 }
@@ -941,6 +1232,14 @@ function isPhoneFormat(value) {
 
 function normalizePhone(value) {
   return value ? value.replace(/\D/g, "") : "";
+}
+
+function parsePrice(value) {
+  if (value === undefined || value === null || value === "") return 0;
+  const normalized = String(value).replace(",", ".").trim();
+  const amount = Number(normalized);
+  if (!Number.isFinite(amount)) return null;
+  return amount;
 }
 
 function generateNumericCode(length) {
@@ -1191,7 +1490,7 @@ function getCartCount(req) {
   return Object.values(cart).reduce((sum, qty) => sum + qty, 0);
 }
 
-function syncCartFromRequest(req) {
+async function syncCartFromRequest(req) {
   const entries = Object.entries(req.body || {}).filter(([key]) => key.startsWith("qty_"));
   if (!entries.length) return { ok: true };
 
@@ -1201,9 +1500,10 @@ function syncCartFromRequest(req) {
   if (!ids.length) return { ok: true };
 
   const placeholders = ids.map(() => "?").join(",");
-  const modules = db
-    .prepare(`SELECT id, available_qty, is_active FROM modules WHERE id IN (${placeholders})`)
-    .all(...ids);
+  const modules = await dbAll(
+    `SELECT id, available_qty, is_active FROM modules WHERE id IN (${placeholders})`,
+    ids
+  );
   const moduleMap = new Map(modules.map((item) => [item.id, item]));
   const cart = getCart(req);
 
@@ -1233,15 +1533,16 @@ function syncCartFromRequest(req) {
   return { ok: true };
 }
 
-function buildCartItems(req) {
+async function buildCartItems(req) {
   const cart = getCart(req);
   const moduleIds = Object.keys(cart).map((id) => Number(id));
   if (!moduleIds.length) return [];
 
   const placeholders = moduleIds.map(() => "?").join(",");
-  const modules = db
-    .prepare(`SELECT * FROM modules WHERE id IN (${placeholders})`)
-    .all(...moduleIds);
+  const modules = await dbAll(
+    `SELECT * FROM modules WHERE id IN (${placeholders})`,
+    moduleIds
+  );
 
   return modules.map((moduleItem) => ({
     ...moduleItem,
@@ -1249,7 +1550,7 @@ function buildCartItems(req) {
   }));
 }
 
-function generateRequestNumber() {
+async function generateRequestNumber() {
   const date = new Date();
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -1258,50 +1559,48 @@ function generateRequestNumber() {
   do {
     const suffix = Math.floor(1000 + Math.random() * 9000);
     number = `RC-${y}${m}${d}-${suffix}`;
-  } while (db.prepare("SELECT 1 FROM requests WHERE request_number = ?").get(number));
+  } while (await dbGet("SELECT 1 FROM requests WHERE request_number = ?", [number]));
   return number;
 }
 
-function getRequestWithItems(requestId) {
-  const request = db
-    .prepare(
-      `SELECT r.*, s.full_name, s.student_id AS student_code, s.faculty, s.course, s.group_name, s.phone, s.photo_url
-       FROM requests r
-       JOIN students s ON s.id = r.student_id
-       WHERE r.id = ?`
-    )
-    .get(requestId);
+async function getRequestWithItems(requestId) {
+  const request = await dbGet(
+    `SELECT r.*, s.full_name, s.student_id AS student_code, s.faculty, s.course, s.group_name, s.phone, s.photo_url
+     FROM requests r
+     JOIN students s ON s.id = r.student_id
+     WHERE r.id = ?`,
+    [requestId]
+  );
 
   if (!request) return null;
 
-  const items = db
-    .prepare(
-      `SELECT ri.*, m.name, m.description, m.available_qty, m.is_active
-       FROM request_items ri
-       JOIN modules m ON m.id = ri.module_id
-       WHERE ri.request_id = ?`
-    )
-    .all(requestId);
+  const items = await dbAll(
+    `SELECT ri.*, m.name, m.description, m.available_qty, m.is_active, m.price
+     FROM request_items ri
+     JOIN modules m ON m.id = ri.module_id
+     WHERE ri.request_id = ?`,
+    [requestId]
+  );
 
   return { ...request, items };
 }
 
-function logActivity(actorRole, actorName, action, requestId, details) {
-  db.prepare(
-    "INSERT INTO activity_logs (actor_role, actor_name, action, request_id, created_at, details) VALUES (?, ?, ?, ?, ?, ?)"
-  ).run(actorRole, actorName, action, requestId || null, nowISO(), details || null);
+async function logActivity(actorRole, actorName, action, requestId, details) {
+  await dbRun(
+    "INSERT INTO activity_logs (actor_role, actor_name, action, request_id, created_at, details) VALUES (?, ?, ?, ?, ?, ?)",
+    [actorRole, actorName, action, requestId || null, nowISO(), details || null]
+  );
 }
 
-function logAdminAction(adminId, action, requestId, details) {
-  db.prepare(
-    "INSERT INTO audit_logs (admin_id, action, request_id, created_at, details) VALUES (?, ?, ?, ?, ?)"
-  ).run(adminId, action, requestId, nowISO(), details || null);
+async function logAdminAction(adminId, action, requestId, details) {
+  await dbRun(
+    "INSERT INTO audit_logs (admin_id, action, request_id, created_at, details) VALUES (?, ?, ?, ?, ?)",
+    [adminId, action, requestId, nowISO(), details || null]
+  );
 
-  const admin = db
-    .prepare("SELECT full_name FROM admins WHERE id = ?")
-    .get(adminId);
+  const admin = await dbGet("SELECT full_name FROM admins WHERE id = ?", [adminId]);
   const actorName = admin && admin.full_name ? admin.full_name : "Admin #" + adminId;
-  logActivity("admin", actorName, action, requestId, details);
+  await logActivity("admin", actorName, action, requestId, details);
 }
 
 function nowISO() {
@@ -1316,6 +1615,29 @@ function formatDate(value) {
     timeStyle: "short"
   }).format(date);
 }
+
+function formatMoney(value) {
+  const amount = Number(value || 0);
+  if (!Number.isFinite(amount)) return "0 сум";
+  return `${new Intl.NumberFormat("ru-RU", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2
+  }).format(amount)} сум`;
+}
+
+async function startServer() {
+  await initDb();
+  await seedDb();
+  const port = process.env.PORT || 3000;
+  app.listen(port, () => {
+    console.log(`Server running on port ${port}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error("Startup failed", err);
+  process.exit(1);
+});
 
 
 

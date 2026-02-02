@@ -12,6 +12,7 @@
           </div>
         </div>
         <%- include('partials/flash') %>
+        <div id="cartFlash" class="flash" style="display:none;"></div>
 
         <% if (!cartItems.length) { %>
           <div class="empty">
@@ -19,32 +20,41 @@
             <a class="button button--ghost" href="/catalog">В каталог</a>
           </div>
         <% } else { %>
+          <% const totalCost = cartItems.reduce((sum, item) => sum + Number(item.price || 0) * item.qty, 0); %>
+          <div id="cartEmptyState" class="empty" style="display:none;">
+            <p>Корзина пуста. Перейдите в каталог и добавьте модули.</p>
+            <a class="button button--ghost" href="/catalog">В каталог</a>
+          </div>
           <div class="cart-layout">
             <section class="panel panel--wide">
               <div class="panel__title">Позиции в заявке</div>
               <div class="table">
                 <div class="table__row table__row--head">
                   <div>Модуль</div>
+                  <div>Компенсация при поломке</div>
                   <div>Остаток</div>
                   <div>Количество</div>
+                  <div>Итого</div>
                   <div></div>
                 </div>
                 <% cartItems.forEach(item => { %>
-                  <div class="table__row">
+                  <div class="table__row" data-item-id="<%= item.id %>" data-item-price="<%= item.price || 0 %>">
                     <div>
                       <strong><%= item.name %></strong>
                       <div class="muted"><%= item.description %></div>
                     </div>
+                    <div><%= formatMoney(item.price || 0) %></div>
                     <div><%= item.available_qty %></div>
                     <div>
-                      <form class="inline-form" action="/cart/update" method="POST">
+                      <form class="inline-form" action="/cart/update" method="POST" data-cart-update>
                         <input type="hidden" name="moduleId" value="<%= item.id %>" />
                         <input type="number" min="0" max="<%= item.available_qty %>" name="qty" value="<%= item.qty %>" data-qty-input="<%= item.id %>" />
                         <button class="button button--small" type="submit">Обновить</button>
                       </form>
                     </div>
+                    <div data-row-total><strong><%= formatMoney((item.price || 0) * item.qty) %></strong></div>
                     <div>
-                      <form class="inline-form" action="/cart/remove" method="POST">
+                      <form class="inline-form" action="/cart/remove" method="POST" data-cart-remove>
                         <input type="hidden" name="moduleId" value="<%= item.id %>" />
                         <button class="button button--ghost button--small" type="submit">Удалить</button>
                       </form>
@@ -61,6 +71,13 @@
                   <label>Для чего нужны модули</label>
                   <textarea name="reason" rows="4" required placeholder="Опишите проект и цель"></textarea>
                 </div>
+                <div class="form__row">
+                  <label class="check policy-check">
+                    <input type="checkbox" name="policyAccepted" value="1" required />
+                    Я ознакомлен(а) с <a href="/policy" target="_blank" rel="noopener">политикой ответственности</a> и понимаю,
+                    что при поломке или утере должен(на) оплатить компенсацию.
+                  </label>
+                </div>
                 <div class="form__hidden">
                   <% cartItems.forEach(item => { %>
                     <input type="hidden" name="qty_<%= item.id %>" value="<%= item.qty %>" data-qty-hidden="<%= item.id %>" />
@@ -70,6 +87,10 @@
               </form>
               <div class="panel__note">
                 Причина обязательна. После отправки заявку нельзя изменять.
+              </div>
+              <div class="panel__note">
+                Сумма к оплате при поломке: <strong id="cartTotalCost"><%= formatMoney(totalCost) %></strong>.
+                Если модуль поврежден или утерян, студент компенсирует указанную сумму.
               </div>
             </aside>
           </div>
@@ -85,6 +106,11 @@
           const qtyInputs = document.querySelectorAll("[data-qty-input]");
           const hiddenInputs = document.querySelectorAll("[data-qty-hidden]");
           const hiddenMap = {};
+          const flashEl = document.getElementById("cartFlash");
+          const totalCostEl = document.getElementById("cartTotalCost");
+          const emptyState = document.getElementById("cartEmptyState");
+          const cartLayout = document.querySelector(".cart-layout");
+          const cartCountEls = document.querySelectorAll("[data-cart-count]");
 
           hiddenInputs.forEach((input) => {
             hiddenMap[input.getAttribute("data-qty-hidden")] = input;
@@ -106,6 +132,83 @@
 
           form.addEventListener("submit", sync);
           sync();
+
+          const showFlash = (type, message) => {
+            if (!flashEl) return;
+            flashEl.className = `flash flash--${type}`;
+            flashEl.textContent = message;
+            flashEl.style.display = "block";
+          };
+
+          const updateCartCount = (count) => {
+            cartCountEls.forEach((el) => {
+              el.textContent = count;
+            });
+          };
+
+          const handleCartResponse = (data) => {
+            if (totalCostEl && data.totalCostFormatted) {
+              totalCostEl.textContent = data.totalCostFormatted;
+            }
+            if (typeof data.cartCount === "number") {
+              updateCartCount(data.cartCount);
+            }
+
+            if (data.removedId) {
+              const row = document.querySelector(`.table__row[data-item-id=\"${data.removedId}\"]`);
+              row?.remove();
+            } else if (data.item) {
+              const row = document.querySelector(`.table__row[data-item-id=\"${data.item.id}\"]`);
+              if (row) {
+                const totalCell = row.querySelector("[data-row-total]");
+                if (totalCell && data.item.totalFormatted) {
+                  totalCell.innerHTML = `<strong>${data.item.totalFormatted}</strong>`;
+                }
+              }
+            }
+
+            if (typeof data.itemsCount === "number" && data.itemsCount === 0) {
+              cartLayout?.setAttribute("style", "display:none;");
+              if (emptyState) {
+                emptyState.style.display = "block";
+              }
+            }
+          };
+
+          const sendForm = async (formEl) => {
+            const formData = new FormData(formEl);
+            const body = new URLSearchParams(formData);
+            const response = await fetch(formEl.action, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/x-www-form-urlencoded",
+                "X-Requested-With": "XMLHttpRequest",
+                "Accept": "application/json"
+              },
+              body
+            });
+            const data = await response.json();
+            if (!response.ok || !data.ok) {
+              showFlash("error", data.message || "Ошибка обновления корзины.");
+              return;
+            }
+            showFlash("success", data.message || "Корзина обновлена.");
+            handleCartResponse(data);
+          };
+
+          document.querySelectorAll("[data-cart-update]").forEach((formEl) => {
+            formEl.addEventListener("submit", (event) => {
+              event.preventDefault();
+              sendForm(formEl);
+            });
+          });
+
+          document.querySelectorAll("[data-cart-remove]").forEach((formEl) => {
+            formEl.addEventListener("submit", (event) => {
+              event.preventDefault();
+              sendForm(formEl);
+            });
+          });
         })();
       </script>
   </body>

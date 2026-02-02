@@ -10,72 +10,166 @@
             <h2>Управление каталогом</h2>
             <div class="meta">Добавляйте новые модули и обновляйте остатки</div>
           </div>
+          <div class="meta">Найдено позиций: <strong><%= modules.length %></strong></div>
         </div>
         <%- include('../partials/flash') %>
 
-        <section class="panel">
-          <div class="panel__title">Добавить модуль</div>
-          <form class="form" action="/admin/modules/create" method="POST">
-            <div class="form__row">
-              <label>Название</label>
-              <input name="name" required />
-            </div>
-            <div class="form__row">
-              <label>Описание</label>
-              <input name="description" />
-            </div>
-            <div class="form__row">
-              <label>Доступное количество</label>
-              <input type="number" min="0" name="availableQty" value="0" required />
-            </div>
-            <div class="form__row form__row--inline">
-              <label class="check">
-                <input type="checkbox" name="isActive" checked /> Активен
-              </label>
-            </div>
-            <button class="button" type="submit">Добавить</button>
-          </form>
-        </section>
-
-        <section class="panel">
-          <div class="panel__title">Текущие модули</div>
-          <div class="table">
-            <div class="table__row table__row--head">
-              <div>Название</div>
-              <div>Количество</div>
-              <div>Статус</div>
-              <div></div>
-            </div>
-            <% modules.forEach(module => { %>
-              <div class="table__row">
-                <div>
-                  <strong><%= module.name %></strong>
-                  <div class="muted"><%= module.description %></div>
-                </div>
-                <div><%= module.available_qty %></div>
-                <div>
-                  <span class="badge <%= module.is_active ? 'badge--available' : 'badge--rejected' %>">
-                    <%= module.is_active ? 'Активен' : 'Отключен' %>
-                  </span>
-                </div>
-                <div>
-                  <details class="details">
-                    <summary>Редактировать</summary>
-                    <form class="form form--compact" action="/admin/modules/<%= module.id %>/update" method="POST">
-                      <input name="name" value="<%= module.name %>" required />
-                      <input name="description" value="<%= module.description %>" />
-                      <input type="number" min="0" name="availableQty" value="<%= module.available_qty %>" required />
-                      <label class="check">
-                        <input type="checkbox" name="isActive" <%= module.is_active ? 'checked' : '' %> /> Активен
-                      </label>
-                      <button class="button button--small" type="submit">Сохранить</button>
-                    </form>
-                  </details>
+        <div class="catalog-layout">
+          <aside class="panel panel--sidebar">
+            <div class="panel__title">Фильтры каталога</div>
+            <form class="filters-form" action="/admin/modules" method="GET">
+              <div class="filter-group">
+                <label class="field-label">Поиск</label>
+                <input type="text" name="q" placeholder="Название или описание" value="<%= filters?.q || '' %>" />
+              </div>
+              <div class="filter-group">
+                <label class="field-label">Категория</label>
+                <select name="category">
+                  <option value="all" <%= filters?.category === 'all' ? 'selected' : '' %>>Все</option>
+                  <% (categories || []).forEach(cat => { %>
+                    <option value="<%= cat %>" <%= filters?.category === cat ? 'selected' : '' %>><%= cat %></option>
+                  <% }) %>
+                </select>
+              </div>
+              <div class="filter-group">
+                <label class="field-label">Цена, сум</label>
+                <div class="inline-fields">
+                  <input type="number" min="0" name="minPrice" placeholder="от" value="<%= filters?.minPrice || '' %>" />
+                  <input type="number" min="0" name="maxPrice" placeholder="до" value="<%= filters?.maxPrice || '' %>" />
                 </div>
               </div>
-            <% }) %>
-          </div>
-        </section>
+              <div class="filter-group">
+                <label class="field-label">Статус</label>
+                <select name="active">
+                  <option value="all" <%= filters?.active === 'all' ? 'selected' : '' %>>Все</option>
+                  <option value="active" <%= filters?.active === 'active' ? 'selected' : '' %>>Активные</option>
+                  <option value="inactive" <%= filters?.active === 'inactive' ? 'selected' : '' %>>Отключенные</option>
+                </select>
+              </div>
+              <div class="filter-group">
+                <label class="check">
+                  <input type="checkbox" name="inStock" value="1" <%= filters?.inStock ? 'checked' : '' %> />
+                  Только в наличии
+                </label>
+              </div>
+              <div class="filter-group">
+                <label class="field-label">Сортировка</label>
+                <select name="sort">
+                  <option value="name" <%= filters?.sort === 'name' ? 'selected' : '' %>>По названию</option>
+                  <option value="priceAsc" <%= filters?.sort === 'priceAsc' ? 'selected' : '' %>>Цена ↑</option>
+                  <option value="priceDesc" <%= filters?.sort === 'priceDesc' ? 'selected' : '' %>>Цена ↓</option>
+                  <option value="stockDesc" <%= filters?.sort === 'stockDesc' ? 'selected' : '' %>>Остаток ↓</option>
+                </select>
+              </div>
+              <div class="filter-actions">
+                <button class="button button--small" type="submit">Применить</button>
+                <a class="button button--ghost button--small" href="/admin/modules">Сбросить</a>
+              </div>
+            </form>
+          </aside>
+
+          <section class="catalog-main">
+            <section class="panel">
+              <div class="panel__title">Текущие модули</div>
+              <div class="table">
+                <div class="table__row table__row--head">
+                  <div>Название</div>
+                  <div>Компенсация при поломке</div>
+                  <div>Количество</div>
+                  <div>Статус</div>
+                  <div></div>
+                </div>
+                <% modules.forEach(module => { %>
+                  <div class="table__row">
+                    <div>
+                      <strong><%= module.name %></strong>
+                      <div class="muted"><%= module.description %></div>
+                      <% if (module.category) { %>
+                        <div class="muted">Категория: <%= module.category %></div>
+                      <% } %>
+                    </div>
+                    <div><%= formatMoney(module.price || 0) %></div>
+                    <div><%= module.available_qty %></div>
+                    <div>
+                      <span class="badge <%= module.is_active ? 'badge--available' : 'badge--rejected' %>">
+                        <%= module.is_active ? 'Активен' : 'Отключен' %>
+                      </span>
+                    </div>
+                    <div>
+                      <details class="details details--edit">
+                        <summary>Редактировать</summary>
+                        <div class="edit-card">
+                          <form class="form form--compact form--grid" action="/admin/modules/<%= module.id %>/update" method="POST">
+                            <div class="form__row">
+                              <label>Название</label>
+                              <input name="name" value="<%= module.name %>" required />
+                            </div>
+                            <div class="form__row">
+                              <label>Категория</label>
+                              <input name="category" value="<%= module.category || '' %>" />
+                            </div>
+                            <div class="form__row form__row--full">
+                              <label>Описание</label>
+                              <input name="description" value="<%= module.description %>" />
+                            </div>
+                            <div class="form__row">
+                              <label>Компенсация при поломке</label>
+                              <input type="number" min="0" step="0.01" name="price" value="<%= module.price || 0 %>" required />
+                            </div>
+                            <div class="form__row">
+                              <label>Количество</label>
+                              <input type="number" min="0" name="availableQty" value="<%= module.available_qty %>" required />
+                            </div>
+                            <div class="form__row form__row--full form__row--inline">
+                              <label class="check">
+                                <input type="checkbox" name="isActive" <%= module.is_active ? 'checked' : '' %> /> Активен
+                              </label>
+                            </div>
+                            <div class="form__row form__row--full">
+                              <button class="button button--small" type="submit">Сохранить</button>
+                            </div>
+                          </form>
+                        </div>
+                      </details>
+                    </div>
+                  </div>
+                <% }) %>
+              </div>
+            </section>
+          </section>
+
+          <aside class="panel panel--details">
+            <div class="panel__title">Добавить модуль</div>
+            <form class="form" action="/admin/modules/create" method="POST">
+              <div class="form__row">
+                <label>Название</label>
+                <input name="name" required />
+              </div>
+              <div class="form__row">
+                <label>Категория</label>
+                <input name="category" placeholder="Контроллеры, Серво приводы..." />
+              </div>
+              <div class="form__row">
+                <label>Описание</label>
+                <input name="description" />
+              </div>
+              <div class="form__row">
+                <label>Компенсация при поломке (сум)</label>
+                <input type="number" min="0" step="0.01" name="price" value="0" required />
+              </div>
+              <div class="form__row">
+                <label>Доступное количество</label>
+                <input type="number" min="0" name="availableQty" value="0" required />
+              </div>
+              <div class="form__row form__row--inline">
+                <label class="check">
+                  <input type="checkbox" name="isActive" checked /> Активен
+                </label>
+              </div>
+              <button class="button" type="submit">Добавить</button>
+            </form>
+          </aside>
+        </div>
       </main>
       <%- include('../partials/footer') %>
     </div>

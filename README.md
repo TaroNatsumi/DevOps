@@ -4,19 +4,35 @@
 
 ## Быстрый старт
 
-1. Установите зависимости:
+1. Подготовьте переменные окружения (пример для PowerShell):
+
+   ```bash
+   set DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/postgres
+   set SUPABASE_URL=https://your-project.supabase.co
+   set SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
+   set SUPABASE_STORAGE_BUCKET=student-photos
+   set SESSION_SECRET=your_secret
+   ```
+
+   Для локального Postgres без SSL можно добавить:
+
+   ```bash
+   set DATABASE_SSL=false
+   ```
+
+2. Установите зависимости:
 
    ```bash
    npm install
    ```
 
-2. Запустите сервер:
+3. Запустите сервер:
 
    ```bash
    npm run start
    ```
 
-3. Откройте `http://localhost:3000`.
+4. Откройте `http://localhost:3000`.
 
 ## Данные по умолчанию
 
@@ -48,16 +64,13 @@ set SESSION_SECRET=your_secret
 - `server.js` — основной сервер и маршруты
 - `views/` — EJS‑шаблоны интерфейса
 - `public/` — стили и статические файлы
-- `db/data.db` — SQLite база данных
+- Supabase (PostgreSQL) — основная база данных
 
 ## Примечания по безопасности
 
 - Пароли хранятся только в хэшированном виде (bcrypt)
 - Добавлен базовый набор заголовков безопасности (helmet)
 
-
-
-docker run -it --rm --entrypoint sh node:24-alpine
 ## Уведомления в Telegram
 
 Чтобы получать уведомления о новых заявках, укажите переменные окружения бота и чата:
@@ -80,15 +93,24 @@ set TELEGRAM_CHAT_ID=your_chat_id
    Start Command: node server.js
    ```
 
-4. Добавьте **Persistent Disk** и задайте mount path: `/var/data`.
-5. В Render → Environment добавьте переменные:
+4. В Render → Environment добавьте переменные:
 
    ```bash
-   DB_PATH=/var/data/data.db
-   UPLOADS_DIR=/var/data/uploads
+   DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/postgres
+   SUPABASE_URL=https://your-project.supabase.co
+   SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
+   SUPABASE_STORAGE_BUCKET=student-photos
+   SESSION_SECRET=your_secret
    ```
 
-6. Нажмите **Deploy**.
+5. Нажмите **Deploy**.
 
-⚠️ Без диска SQLite база и загруженные фото будут теряться после перезапуска.
+## Настройка Supabase (вариант без оплаты диска)
+
+1. Создайте проект в Supabase.
+2. В **Project Settings → Database** возьмите connection string и задайте `DATABASE_URL`.
+3. В **Project Settings → API** возьмите `SUPABASE_URL` и `SERVICE_ROLE_KEY`.
+4. В **Storage** создайте публичный bucket `student-photos` (или задайте имя в `SUPABASE_STORAGE_BUCKET`).
+
+Примечание: без `SUPABASE_URL` и `SUPABASE_SERVICE_ROLE_KEY` загрузка фото будет работать только локально (папка `public/uploads`). Ключ `SERVICE_ROLE_KEY` храните только на сервере.
 
