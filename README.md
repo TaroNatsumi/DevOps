@@ -1,4 +1,4 @@
-# RoboClub Modules Lending System
+й# RoboClub Modules Lending System
 
 Web system for student registration and module lending requests with admin approval.
 
@@ -25,16 +25,6 @@ Web system for student registration and module lending requests with admin appro
    npm start
 
 4. Open http://localhost:3000
-
-## Health and metrics
-
-```bash
-curl http://localhost:3000/health
-curl http://localhost:3000/metrics
-```
-
-Metrics are exposed for Prometheus and include custom RoboClub counters such as
-catalog views, add-to-cart events, and request totals.
 
 ## Default data
 
@@ -110,68 +100,3 @@ Note: the bot must have access to the chat (if it is a group, add the bot to the
 4. In Storage create a public bucket `student-photos` (or set SUPABASE_STORAGE_BUCKET).
 
 Note: without SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, photo uploads work only locally in public/uploads. Keep SERVICE_ROLE_KEY on the server only.
-
-## Docker
-
-```bash
-docker build -t roboclub-inventory:local .
-docker run -p 3000:3000 \\
-  -e DATABASE_URL="postgresql://user:password@db:5432/postgres" \\
-  -e SESSION_SECRET="change-me" \\
-  -e ADMIN_USER="admin" \\
-  -e ADMIN_PASS="admin123" \\
-  roboclub-inventory:local
-```
-
-## Kubernetes (Helm)
-
-Update the image in `helm/roboclub-inventory/values.yaml`, then:
-
-```bash
-helm upgrade --install roboclub-inventory ./helm/roboclub-inventory \\
-  --namespace roboclub-inventory --create-namespace
-```
-
-Port-forward the service:
-
-```bash
-kubectl port-forward svc/roboclub-inventory 3002:80 -n roboclub-inventory
-```
-
-Open `http://localhost:3002/`.
-
-## Argo CD
-
-Edit `deploy/argocd-application.yaml` with your repo URL if needed, then:
-
-```bash
-kubectl apply -f deploy/argocd-application.yaml
-```
-
-## Grafana
-
-The Helm chart includes a dashboard ConfigMap labeled `grafana_dashboard=1`.
-If Grafana watches dashboard ConfigMaps, it will auto-import.
-
-```bash
-kubectl port-forward svc/kube-prometheus-stack-grafana -n monitoring 3001:80
-```
-
-Visit `http://localhost:3001` and login as `admin`. Get the password:
-
-```bash
-kubectl -n monitoring get secret kube-prometheus-stack-grafana \\
-  -o jsonpath="{.data.admin-password}" | base64 -d; echo
-```
-
-## Logs (Loki)
-
-Application logs are JSON to stdout. Example Loki query:
-
-```
-{namespace="roboclub-inventory", app="roboclub-inventory"}
-```
-
-## CI/CD
-
-GitHub Actions workflow is in `.github/workflows/ci.yml` and runs tests plus Docker build.

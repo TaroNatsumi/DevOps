@@ -4,7 +4,6 @@ const multer = require("multer");
 const crypto = require("crypto");
 const xlsx = require("xlsx");
 const express = require("express");
-const client = require("prom-client");
 const session = require("express-session");
 const bcrypt = require("bcryptjs");
 const { Pool } = require("pg");
@@ -13,44 +12,6 @@ const helmet = require("helmet");
 require("dotenv").config();
 
 const app = express();
-const appName = process.env.APP_NAME || "roboclub-inventory";
-
-client.collectDefaultMetrics();
-client.register.setDefaultLabels({ app: appName });
-
-const httpRequestDuration = new client.Histogram({
-  name: "http_request_duration_seconds",
-  help: "Duration of HTTP requests in seconds",
-  labelNames: ["method", "route", "status_code"]
-});
-
-const catalogViews = new client.Counter({
-  name: "roboclub_catalog_views_total",
-  help: "Catalog page views"
-});
-
-const addToCartCounter = new client.Counter({
-  name: "roboclub_add_to_cart_total",
-  help: "Add to cart actions",
-  labelNames: ["module_id"]
-});
-
-const requestEvents = new client.Counter({
-  name: "roboclub_requests_total",
-  help: "Request lifecycle events",
-  labelNames: ["status"]
-});
-
-const requestValue = new client.Histogram({
-  name: "roboclub_request_value",
-  help: "Total compensation value per request",
-  buckets: [0, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]
-});
-
-const lastRequestItems = new client.Gauge({
-  name: "roboclub_request_items_last",
-  help: "Item count in the most recent request"
-});
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
   console.error("DATABASE_URL is required.");
@@ -63,7 +24,7 @@ const pool = new Pool({
 });
 
 pool.on("error", (err) => {
-  logEvent("error", "postgres_pool_error", { error: err.message });
+  console.error("Postgres pool error", err);
 });
 
 const supabaseUrl = process.env.SUPABASE_URL;
@@ -74,22 +35,6 @@ const supabase = useSupabaseStorage ? createClient(supabaseUrl, supabaseKey) : n
 
 const asyncHandler = (fn) => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(next);
-
-function logEvent(level, message, details = {}) {
-  const payload = {
-    timestamp: new Date().toISOString(),
-    level,
-    message,
-    app: appName,
-    ...details
-  };
-  const output = JSON.stringify(payload);
-  if (level === "error") {
-    console.error(output);
-  } else {
-    console.log(output);
-  }
-}
 
 function normalizeSql(sql) {
   let index = 0;
@@ -216,42 +161,6 @@ app.use((req, res, next) => {
   }
   next();
 });
-
-app.use((req, res, next) => {
-  const requestId = req.headers["x-request-id"] || crypto.randomUUID();
-  req.requestId = requestId;
-  res.set("x-request-id", requestId);
-
-  const start = process.hrtime.bigint();
-  const endTimer = httpRequestDuration.startTimer({ method: req.method });
-
-  res.on("finish", () => {
-    const durationMs = Number(process.hrtime.bigint() - start) / 1e6;
-    const routeLabel = req.route?.path || req.path;
-    endTimer({ route: routeLabel, status_code: res.statusCode });
-    logEvent("info", "http_request", {
-      request_id: requestId,
-      method: req.method,
-      path: req.originalUrl,
-      status: res.statusCode,
-      duration_ms: Number(durationMs.toFixed(1)),
-      user_agent: req.get("user-agent") || "",
-      user_id: req.session.user?.id || null,
-      user_role: req.session.user?.role || null
-    });
-  });
-
-  next();
-});
-
-app.get("/health", (req, res) => {
-  res.json({ status: "ok", uptime: process.uptime(), app: appName });
-});
-
-app.get("/metrics", asyncHandler(async (req, res) => {
-  res.set("Content-Type", client.register.contentType);
-  res.end(await client.register.metrics());
-}));
 
 app.get("/", (req, res) => {
   if (req.session.user?.role === "student") {
@@ -440,7 +349,6 @@ app.post("/logout", (req, res) => {
 });
 
 app.get("/catalog", requireAuth("student"), asyncHandler(async (req, res) => {
-  catalogViews.inc();
   const search = req.query.q?.trim();
   const inStock = req.query.inStock === "1";
   const category = req.query.category?.trim();
@@ -503,7 +411,6 @@ app.get("/catalog", requireAuth("student"), asyncHandler(async (req, res) => {
 }));
 
 app.get("/catalog/university", requireAnyAuth(["student", "admin"]), asyncHandler(async (req, res) => {
-  catalogViews.inc();
   const modules = await dbAll(
     "SELECT * FROM modules WHERE is_active = true AND owner_type = 'university' ORDER BY name"
   );
@@ -515,7 +422,6 @@ app.get("/catalog/university", requireAnyAuth(["student", "admin"]), asyncHandle
 }));
 
 app.get("/catalog/club", requireAnyAuth(["student", "admin"]), asyncHandler(async (req, res) => {
-  catalogViews.inc();
   const modules = await dbAll(
     "SELECT * FROM modules WHERE is_active = true AND owner_type <> 'university' ORDER BY name"
   );
@@ -571,7 +477,6 @@ app.post("/cart/add", requireAuth("student"), asyncHandler(async (req, res) => {
   }
 
   cart[moduleId] = newQty;
-  addToCartCounter.inc({ module_id: String(moduleId) }, qty);
   if (wantsJson) {
     return res.json({
       ok: true,
@@ -740,14 +645,6 @@ app.post("/requests", requireAuth("student"), asyncHandler(async (req, res) => {
     }
     return createdId;
   });
-  const totalValue = cartItems.reduce(
-    (sum, item) => sum + Number(item.price || 0) * item.qty,
-    0
-  );
-  const totalItems = cartItems.reduce((sum, item) => sum + item.qty, 0);
-  requestEvents.inc({ status: "created" });
-  requestValue.observe(totalValue);
-  lastRequestItems.set(totalItems);
   req.session.cart = {};
   const student = await dbGet(
     `SELECT full_name, student_id, faculty, course, group_name, phone
@@ -1021,7 +918,6 @@ app.post("/admin/requests/:id/approve", requireAuth("admin"), asyncHandler(async
   });
 
   await logAdminAction(req.session.user.id, "approve", requestId, "Request approved");
-  requestEvents.inc({ status: "approved" });
   setFlash(req, "success", "Request approved.");
   res.redirect(`/admin/requests/${requestId}`);
 }));
@@ -1050,7 +946,6 @@ app.post("/admin/requests/:id/reject", requireAuth("admin"), asyncHandler(async 
   );
 
   await logAdminAction(req.session.user.id, "reject", requestId, rejectReason);
-  requestEvents.inc({ status: "rejected" });
   setFlash(req, "success", "Request rejected.");
   res.redirect(`/admin/requests/${requestId}`);
 }));
@@ -1087,7 +982,6 @@ app.post("/admin/requests/:id/issue", requireAuth("admin"), asyncHandler(async (
   );
 
   await logAdminAction(req.session.user.id, "issue", requestId, "Modules issued");
-  requestEvents.inc({ status: "issued" });
   setFlash(req, "success", "Status updated to Issued.");
   res.redirect(`/admin/requests/${requestId}`);
 }));
@@ -1120,7 +1014,6 @@ app.post("/admin/requests/:id/return", requireAuth("admin"), asyncHandler(async 
   });
 
   await logAdminAction(req.session.user.id, "return", requestId, "Modules returned");
-  requestEvents.inc({ status: "returned" });
   setFlash(req, "success", "Status updated to Returned.");
   res.redirect(`/admin/requests/${requestId}`);
 }));
@@ -1463,40 +1356,6 @@ async function seedDb() {
   }
 
   await dbRun("UPDATE modules SET owner_type = 'club' WHERE owner_type IS NULL OR owner_type = ''");
-
-  const modules = [
-    ["Arduino Uno", "Controllers", "Microcontroller base board", 12, true, 120000, "club"],
-    ["Arduino Nano", "Controllers", "Compact microcontroller board", 20, true, 90000, "club"],
-    ["ESP32 DevKit", "Controllers", "WiFi/Bluetooth MCU board", 15, true, 110000, "club"],
-    ["HC-SR04", "Sensors", "Ultrasonic distance sensor", 25, true, 35000, "club"],
-    ["L298N", "Drivers", "Motor driver", 10, true, 60000, "club"],
-    ["MG996R", "Servo drives", "Servo motor", 10, true, 80000, "club"],
-    ["Arduino Mega 2560", "Controllers", "Extended microcontroller board", 8, true, 170000, "university"],
-    ["Raspberry Pi 4", "Single-board computers", "Single-board computer", 4, true, 950000, "university"],
-    ["STM32 Blue Pill", "Controllers", "STM32F103 board", 12, true, 65000, "university"],
-    ["BME280", "Sensors", "Pressure and humidity sensor", 12, true, 70000, "university"],
-    ["DRV8825", "Drivers", "Stepper motor driver", 12, true, 65000, "university"],
-    ["OLED 0.96\" I2C", "Displays", "OLED display", 12, true, 80000, "university"],
-    ["ESP8266 NodeMCU", "Controllers", "WiFi MCU board", 10, true, 85000, "university"],
-    ["Raspberry Pi Pico", "Controllers", "RP2040 microcontroller board", 10, true, 75000, "university"],
-    ["RFID RC522", "Sensors", "RFID reader module", 12, true, 55000, "university"],
-    ["MPU-6050", "Sensors", "6-axis gyro/accel sensor", 12, true, 45000, "university"],
-    ["GPS NEO-6M", "Sensors", "GPS receiver module", 8, true, 120000, "university"],
-    ["TFT 1.8\" SPI", "Displays", "TFT color display", 8, true, 90000, "university"],
-    ["Relay Module 4CH", "Drivers", "4-channel relay module", 10, true, 70000, "university"],
-    ["A4988", "Drivers", "Stepper motor driver", 10, true, 50000, "university"],
-    ["NEMA17 Stepper Motor", "Motors", "Stepper motor", 6, true, 180000, "university"],
-    ["12V 5A Power Supply", "Power", "DC power adapter", 6, true, 120000, "university"]
-  ];
-
-  for (const moduleItem of modules) {
-      await dbRun(
-        `INSERT INTO modules (name, category, description, available_qty, is_active, price, owner_type)
-       SELECT ?, ?, ?, ?, ?, ?, ?
-       WHERE NOT EXISTS (SELECT 1 FROM modules WHERE name = ?)`,
-        [...moduleItem, moduleItem[0]]
-      );
-  }
 }
 
 function uploadPhoto(req, res, next) {
@@ -1584,8 +1443,8 @@ function generateAdminPublicId() {
 }
 
 const moduleImportHeaders = {
-  name: ["name", "module", "module name", "modulename", "item", "название", "наименование"],
-  category: ["category", "type", "group", "категория"],
+  name: ["name", "module", "module name", "modulename", "item", "название", "наименование", "nomi"],
+  category: ["category", "type", "group", "категория", "kategoriyasi", "kategoriya"],
   description: ["description", "desc", "details", "описание"],
   owner: ["owner", "ownership", "belonging", "source", "принадлежность", "владелец"],
   qty: [
@@ -1596,7 +1455,8 @@ const moduleImportHeaders = {
     "quantity",
     "stock",
     "остаток",
-    "количество"
+    "количество",
+    "soni"
   ],
   price: [
     "price",
@@ -1652,10 +1512,10 @@ function parseIntegerValue(raw, defaultValue) {
 function parseOwnerValue(raw) {
   if (raw === undefined || raw === null || raw === "") return "club";
   const value = String(raw).trim().toLowerCase();
-  if (["university", "uni", "univ", "университет", "вуз", "university property"].includes(value)) {
+  if (["university", "uni", "univ", "университет", "universitet", "вуз", "university property"].includes(value)) {
     return "university";
   }
-  if (["club", "roboclub", "клуб", "robo club"].includes(value)) {
+  if (["club", "roboclub", "roboklub", "клуб", "robo club"].includes(value)) {
     return "club";
   }
   return null;
@@ -2217,30 +2077,17 @@ async function migrateRussianModuleText() {
   );
 }
 
-app.use((err, req, res, next) => {
-  logEvent("error", "unhandled_error", {
-    request_id: req.requestId || null,
-    path: req.originalUrl,
-    error: err.message,
-    stack: err.stack
-  });
-  if (res.headersSent) {
-    return next(err);
-  }
-  res.status(500).send("Something went wrong. Please try again later.");
-});
-
 async function startServer() {
   await initDb();
   await migrateRussianModuleText();
   await seedDb();
   const port = process.env.PORT || 3000;
   app.listen(port, () => {
-    logEvent("info", "server_started", { port });
+    console.log(`Server running on port ${port}`);
   });
 }
 
 startServer().catch((err) => {
-  logEvent("error", "startup_failed", { error: err.message, stack: err.stack });
+  console.error("Startup failed", err);
   process.exit(1);
 });
