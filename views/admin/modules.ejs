@@ -10,11 +10,14 @@
             <h2>Catalog management</h2>
             <div class="meta">Add new modules and update stock</div>
           </div>
-          <div class="meta">Items found: <strong><%= modules.length %></strong></div>
+          <div class="content__header-actions">
+            <div class="meta">Items found: <strong><%= modules.length %></strong></div>
+            <a class="button button--ghost button--small" href="#modules-import">Import</a>
+          </div>
         </div>
         <%- include('../partials/flash') %>
 
-        <div class="catalog-layout">
+        <div class="catalog-layout catalog-layout--admin">
           <aside class="panel panel--sidebar">
             <div class="panel__title">Catalog filters</div>
             <form class="filters-form" action="/admin/modules" method="GET">
@@ -69,33 +72,29 @@
           </aside>
 
           <section class="catalog-main">
-            <section class="panel">
+            <section class="panel panel--wide">
               <div class="panel__title">Current modules</div>
-              <div class="table">
-                <div class="table__row table__row--head">
-                  <div>Name</div>
-                  <div>Damage compensation</div>
-                  <div>Quantity</div>
-                  <div>Status</div>
-                  <div></div>
-                </div>
+              <div class="grid grid--modules module-grid">
                 <% modules.forEach(module => { %>
-                  <div class="table__row">
-                    <div>
-                      <strong><%= module.name %></strong>
-                      <div class="muted"><%= module.description %></div>
-                      <% if (module.category) { %>
-                        <div class="muted">Category: <%= module.category %></div>
-                      <% } %>
+                  <article class="module-card module-card--admin">
+                    <div class="module-card__media">
+                      <span class="module-card__tag"><%= module.category || 'Module' %></span>
+                      <div class="module-card__icon">RC</div>
                     </div>
-                    <div><%= formatMoney(module.price || 0) %></div>
-                    <div><%= module.available_qty %></div>
-                    <div>
-                      <span class="badge <%= module.is_active ? 'badge--available' : 'badge--rejected' %>">
-                        <%= module.is_active ? 'Active' : 'Inactive' %>
-                      </span>
-                    </div>
-                    <div>
+                    <div class="module-card__body">
+                      <div class="module-card__title-row">
+                        <h3><%= module.name %></h3>
+                        <span class="badge <%= module.is_active ? 'badge--available' : 'badge--rejected' %>">
+                          <%= module.is_active ? 'Active' : 'Inactive' %>
+                        </span>
+                      </div>
+                      <p class="module-card__desc"><%= module.description %></p>
+                      <div class="module-card__meta">
+                        <span>Stock: <strong><%= module.available_qty %></strong></span>
+                        <span>Compensation: <strong><%= formatMoney(module.price || 0) %></strong></span>
+                        <span>Owner: <strong><%= module.owner_type === 'university' ? 'University' : 'RoboClub' %></strong></span>
+                        <span>Added: <strong><%= formatDate(module.created_at) %></strong></span>
+                      </div>
                       <details class="details details--edit">
                         <summary>Edit</summary>
                         <div class="edit-card">
@@ -107,6 +106,13 @@
                             <div class="form__row">
                               <label>Category</label>
                               <input name="category" value="<%= module.category || '' %>" />
+                            </div>
+                            <div class="form__row">
+                              <label>Owner</label>
+                              <select name="ownerType">
+                                <option value="club" <%= module.owner_type !== 'university' ? 'selected' : '' %>>RoboClub</option>
+                                <option value="university" <%= module.owner_type === 'university' ? 'selected' : '' %>>University</option>
+                              </select>
                             </div>
                             <div class="form__row form__row--full">
                               <label>Description</label>
@@ -132,42 +138,63 @@
                         </div>
                       </details>
                     </div>
-                  </div>
+                  </article>
                 <% }) %>
               </div>
             </section>
           </section>
 
-          <aside class="panel panel--details">
-            <div class="panel__title">Add module</div>
-            <form class="form" action="/admin/modules/create" method="POST">
-              <div class="form__row">
-                <label>Name</label>
-                <input name="name" required />
-              </div>
+          <aside class="panel-stack">
+            <section class="panel" id="modules-import">
+              <div class="panel__title">Add module</div>
+              <form class="form" action="/admin/modules/create" method="POST">
+                <div class="form__row">
+                  <label>Name</label>
+                  <input name="name" required />
+                </div>
               <div class="form__row">
                 <label>Category</label>
                 <input name="category" placeholder="Controllers, Servo drives..." />
               </div>
               <div class="form__row">
-                <label>Description</label>
-                <input name="description" />
+                <label>Owner</label>
+                <select name="ownerType">
+                  <option value="club" selected>RoboClub</option>
+                  <option value="university">University</option>
+                </select>
               </div>
-              <div class="form__row">
-                <label>Damage compensation (UZS)</label>
-                <input type="number" min="0" step="0.01" name="price" value="0" required />
-              </div>
-              <div class="form__row">
-                <label>Available quantity</label>
-                <input type="number" min="0" name="availableQty" value="0" required />
-              </div>
-              <div class="form__row form__row--inline">
-                <label class="check">
-                  <input type="checkbox" name="isActive" checked /> Active
-                </label>
-              </div>
-              <button class="button" type="submit">Add</button>
-            </form>
+                <div class="form__row">
+                  <label>Description</label>
+                  <input name="description" />
+                </div>
+                <div class="form__row">
+                  <label>Damage compensation (UZS)</label>
+                  <input type="number" min="0" step="0.01" name="price" value="0" required />
+                </div>
+                <div class="form__row">
+                  <label>Available quantity</label>
+                  <input type="number" min="0" name="availableQty" value="0" required />
+                </div>
+                <div class="form__row form__row--inline">
+                  <label class="check">
+                    <input type="checkbox" name="isActive" checked /> Active
+                  </label>
+                </div>
+                <button class="button" type="submit">Add</button>
+              </form>
+            </section>
+            <section class="panel">
+              <div class="panel__title">Bulk import</div>
+              <form class="form" action="/admin/modules/import" method="POST" enctype="multipart/form-data">
+                <div class="form__row">
+                  <label>Spreadsheet (.xlsx, .xls, .csv)</label>
+                  <input type="file" name="file" accept=".xlsx,.xls,.csv" required />
+                  <div class="form__hint">Headers: name, category, description, available_qty, price, is_active</div>
+                </div>
+                <button class="button button--ghost" type="submit">Import</button>
+              </form>
+              <div class="panel__note">Rows with invalid data are skipped.</div>
+            </section>
           </aside>
         </div>
       </main>

@@ -1,0 +1,18 @@
+{{- if .Values.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "roboclub-inventory.fullname" . }}
+  labels:
+    app: {{ include "roboclub-inventory.name" . }}
+    release: {{ .Values.serviceMonitor.releaseLabel | default "kube-prometheus-stack" }}
+spec:
+  selector:
+    matchLabels:
+      app: {{ include "roboclub-inventory.name" . }}
+  endpoints:
+    - port: http
+      path: {{ .Values.metrics.path }}
+      interval: {{ .Values.serviceMonitor.interval }}
+      scrapeTimeout: {{ .Values.serviceMonitor.scrapeTimeout }}
+{{- end }}

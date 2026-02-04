@@ -28,7 +28,7 @@
                 <div class="student-card__placeholder">No photo</div>
               <% } %>
             </div>
-            <div>
+            <div class="student-card__info">
               <div class="student-card__name"><%= request.full_name %></div>
               <div class="key-values">
                 <div>
@@ -102,6 +102,10 @@
             <div>
               <div class="muted">Issued</div>
               <div><%= formatDate(request.issued_at) %></div>
+            </div>
+            <div>
+              <div class="muted">Issued by</div>
+              <div><%= request.issued_by_name || request.issued_by_admin_name || 'N/A' %></div>
             </div>
             <div>
               <div class="muted">Returned</div>

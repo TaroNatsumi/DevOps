@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+  <%- include('partials/head', { title: 'RoboClub modules' }) %>
+  <body>
+    <div class="page">
+      <%- include('partials/header') %>
+      <main class="content content--wide">
+        <div class="content__header">
+          <div>
+            <h2>RoboClub modules</h2>
+            <div class="meta">Inventory belonging to the club</div>
+          </div>
+        </div>
+        <%- include('partials/flash') %>
+        <div id="catalogFlash" class="flash" style="display:none;"></div>
+
+        <section class="panel panel--wide">
+          <% if (!modules.length) { %>
+            <div class="empty">
+              <p>No RoboClub modules found.</p>
+            </div>
+          <% } else { %>
+            <div class="grid grid--modules module-grid">
+              <% modules.forEach(module => { %>
+                <article class="module-card">
+                  <div class="module-card__media">
+                    <span class="module-card__tag">RoboClub</span>
+                    <div class="module-card__icon">RC</div>
+                  </div>
+                  <div class="module-card__body">
+                    <div class="module-card__title-row">
+                      <h3><%= module.name %></h3>
+                      <span class="badge <%= module.available_qty > 0 ? 'badge--available' : 'badge--unavailable' %>">
+                        <%= module.available_qty > 0 ? 'Available' : 'Unavailable' %>
+                      </span>
+                    </div>
+                    <p class="module-card__desc"><%= module.description %></p>
+                    <div class="module-card__meta">
+                      <span>Category: <strong><%= module.category || 'General' %></strong></span>
+                      <span>Stock: <strong><%= module.available_qty %></strong></span>
+                    </div>
+                    <div class="module-card__price">
+                      <span>Compensation</span>
+                      <strong><%= formatMoney(module.price || 0) %></strong>
+                    </div>
+                    <% if (canAdd) { %>
+                      <form class="module-card__actions" action="/cart/add" method="POST" data-cart-add>
+                        <input type="hidden" name="moduleId" value="<%= module.id %>" />
+                        <input type="number" min="1" max="<%= module.available_qty %>" name="qty" value="1" <%= module.available_qty === 0 ? 'disabled' : '' %> />
+                        <button class="button button--small" type="submit" <%= module.available_qty === 0 ? 'disabled' : '' %>>Add to cart</button>
+                      </form>
+                    <% } %>
+                  </div>
+                </article>
+              <% }) %>
+            </div>
+          <% } %>
+        </section>
+      </main>
+      <%- include('partials/footer') %>
+    </div>
+    <script>
+      (() => {
+        const flashEl = document.getElementById("catalogFlash");
+        const cartCountEls = document.querySelectorAll("[data-cart-count]");
+
+        const showFlash = (type, message) => {
+          if (!flashEl) return;
+          flashEl.className = `flash flash--${type}`;
+          flashEl.textContent = message;
+          flashEl.style.display = "block";
+          clearTimeout(showFlash._t);
+          showFlash._t = setTimeout(() => {
+            flashEl.style.display = "none";
+          }, 2800);
+        };
+
+        const updateCartCount = (count) => {
+          cartCountEls.forEach((el) => {
+            el.textContent = count;
+          });
+        };
+
+        document.querySelectorAll("[data-cart-add]").forEach((formEl) => {
+          formEl.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const formData = new FormData(formEl);
+            const body = new URLSearchParams(formData);
+
+            try {
+              const response = await fetch(formEl.action, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/x-www-form-urlencoded",
+                  "X-Requested-With": "XMLHttpRequest",
+                  "Accept": "application/json"
+                },
+                body
+              });
+              const data = await response.json();
+              if (!response.ok || !data.ok) {
+                showFlash("error", data.message || "Failed to add to cart.");
+                return;
+              }
+              showFlash("success", data.message || "Added to cart.");
+              if (typeof data.cartCount === "number") {
+                updateCartCount(data.cartCount);
+              }
+            } catch (err) {
+              showFlash("error", "Failed to add to cart.");
+            }
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

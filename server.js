@@ -1,7 +1,10 @@
 ﻿const path = require("path");
 const fs = require("fs");
 const multer = require("multer");
+const crypto = require("crypto");
+const xlsx = require("xlsx");
 const express = require("express");
+const client = require("prom-client");
 const session = require("express-session");
 const bcrypt = require("bcryptjs");
 const { Pool } = require("pg");
@@ -10,6 +13,44 @@ const helmet = require("helmet");
 require("dotenv").config();
 
 const app = express();
+const appName = process.env.APP_NAME || "roboclub-inventory";
+
+client.collectDefaultMetrics();
+client.register.setDefaultLabels({ app: appName });
+
+const httpRequestDuration = new client.Histogram({
+  name: "http_request_duration_seconds",
+  help: "Duration of HTTP requests in seconds",
+  labelNames: ["method", "route", "status_code"]
+});
+
+const catalogViews = new client.Counter({
+  name: "roboclub_catalog_views_total",
+  help: "Catalog page views"
+});
+
+const addToCartCounter = new client.Counter({
+  name: "roboclub_add_to_cart_total",
+  help: "Add to cart actions",
+  labelNames: ["module_id"]
+});
+
+const requestEvents = new client.Counter({
+  name: "roboclub_requests_total",
+  help: "Request lifecycle events",
+  labelNames: ["status"]
+});
+
+const requestValue = new client.Histogram({
+  name: "roboclub_request_value",
+  help: "Total compensation value per request",
+  buckets: [0, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]
+});
+
+const lastRequestItems = new client.Gauge({
+  name: "roboclub_request_items_last",
+  help: "Item count in the most recent request"
+});
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
   console.error("DATABASE_URL is required.");
@@ -22,7 +63,7 @@ const pool = new Pool({
 });
 
 pool.on("error", (err) => {
-  console.error("Postgres pool error", err);
+  logEvent("error", "postgres_pool_error", { error: err.message });
 });
 
 const supabaseUrl = process.env.SUPABASE_URL;
@@ -33,6 +74,22 @@ const supabase = useSupabaseStorage ? createClient(supabaseUrl, supabaseKey) : n
 
 const asyncHandler = (fn) => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(next);
+
+function logEvent(level, message, details = {}) {
+  const payload = {
+    timestamp: new Date().toISOString(),
+    level,
+    message,
+    app: appName,
+    ...details
+  };
+  const output = JSON.stringify(payload);
+  if (level === "error") {
+    console.error(output);
+  } else {
+    console.log(output);
+  }
+}
 
 function normalizeSql(sql) {
   let index = 0;
@@ -85,6 +142,18 @@ const upload = multer({
       return cb(null, true);
     }
     cb(new Error("Only image files are allowed."));
+  }
+});
+
+const spreadsheetUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    if ([".xlsx", ".xls", ".csv"].includes(ext)) {
+      return cb(null, true);
+    }
+    cb(new Error("Only .xlsx, .xls, or .csv files are allowed."));
   }
 });
 
@@ -147,6 +216,42 @@ app.use((req, res, next) => {
   }
   next();
 });
+
+app.use((req, res, next) => {
+  const requestId = req.headers["x-request-id"] || crypto.randomUUID();
+  req.requestId = requestId;
+  res.set("x-request-id", requestId);
+
+  const start = process.hrtime.bigint();
+  const endTimer = httpRequestDuration.startTimer({ method: req.method });
+
+  res.on("finish", () => {
+    const durationMs = Number(process.hrtime.bigint() - start) / 1e6;
+    const routeLabel = req.route?.path || req.path;
+    endTimer({ route: routeLabel, status_code: res.statusCode });
+    logEvent("info", "http_request", {
+      request_id: requestId,
+      method: req.method,
+      path: req.originalUrl,
+      status: res.statusCode,
+      duration_ms: Number(durationMs.toFixed(1)),
+      user_agent: req.get("user-agent") || "",
+      user_id: req.session.user?.id || null,
+      user_role: req.session.user?.role || null
+    });
+  });
+
+  next();
+});
+
+app.get("/health", (req, res) => {
+  res.json({ status: "ok", uptime: process.uptime(), app: appName });
+});
+
+app.get("/metrics", asyncHandler(async (req, res) => {
+  res.set("Content-Type", client.register.contentType);
+  res.end(await client.register.metrics());
+}));
 
 app.get("/", (req, res) => {
   if (req.session.user?.role === "student") {
@@ -335,6 +440,7 @@ app.post("/logout", (req, res) => {
 });
 
 app.get("/catalog", requireAuth("student"), asyncHandler(async (req, res) => {
+  catalogViews.inc();
   const search = req.query.q?.trim();
   const inStock = req.query.inStock === "1";
   const category = req.query.category?.trim();
@@ -396,20 +502,51 @@ app.get("/catalog", requireAuth("student"), asyncHandler(async (req, res) => {
   });
 }));
 
+app.get("/catalog/university", requireAnyAuth(["student", "admin"]), asyncHandler(async (req, res) => {
+  catalogViews.inc();
+  const modules = await dbAll(
+    "SELECT * FROM modules WHERE is_active = true AND owner_type = 'university' ORDER BY name"
+  );
+  res.render("ownership-university", {
+    modules,
+    cart: getCart(req),
+    canAdd: req.session.user?.role === "student"
+  });
+}));
+
+app.get("/catalog/club", requireAnyAuth(["student", "admin"]), asyncHandler(async (req, res) => {
+  catalogViews.inc();
+  const modules = await dbAll(
+    "SELECT * FROM modules WHERE is_active = true AND owner_type <> 'university' ORDER BY name"
+  );
+  res.render("ownership-club", {
+    modules,
+    cart: getCart(req),
+    canAdd: req.session.user?.role === "student"
+  });
+}));
+
 app.post("/cart/add", requireAuth("student"), asyncHandler(async (req, res) => {
   const moduleId = Number(req.body.moduleId);
   const qty = Number(req.body.qty || 1);
+  const wantsJson = req.xhr || (req.get("accept") || "").includes("application/json");
   const moduleItem = await dbGet(
     "SELECT * FROM modules WHERE id = ? AND is_active = true",
     [moduleId]
   );
 
   if (!moduleItem) {
+    if (wantsJson) {
+      return res.status(400).json({ ok: false, message: "Module is unavailable." });
+    }
     setFlash(req, "error", "Module is unavailable.");
     return res.redirect("/catalog");
   }
 
   if (!Number.isInteger(qty) || qty <= 0) {
+    if (wantsJson) {
+      return res.status(400).json({ ok: false, message: "Invalid quantity." });
+    }
     setFlash(req, "error", "Invalid quantity.");
     return res.redirect("/catalog");
   }
@@ -419,6 +556,12 @@ app.post("/cart/add", requireAuth("student"), asyncHandler(async (req, res) => {
   const newQty = currentQty + qty;
 
   if (newQty > moduleItem.available_qty) {
+    if (wantsJson) {
+      return res.status(400).json({
+        ok: false,
+        message: "Cannot select a quantity greater than available."
+      });
+    }
     setFlash(
       req,
       "error",
@@ -428,6 +571,18 @@ app.post("/cart/add", requireAuth("student"), asyncHandler(async (req, res) => {
   }
 
   cart[moduleId] = newQty;
+  addToCartCounter.inc({ module_id: String(moduleId) }, qty);
+  if (wantsJson) {
+    return res.json({
+      ok: true,
+      message: "Module added to cart.",
+      cartCount: getCartCount(req),
+      item: {
+        id: moduleId,
+        qty: newQty
+      }
+    });
+  }
   setFlash(req, "success", "Module added to cart.");
   res.redirect("/catalog");
 }));
@@ -585,6 +740,14 @@ app.post("/requests", requireAuth("student"), asyncHandler(async (req, res) => {
     }
     return createdId;
   });
+  const totalValue = cartItems.reduce(
+    (sum, item) => sum + Number(item.price || 0) * item.qty,
+    0
+  );
+  const totalItems = cartItems.reduce((sum, item) => sum + item.qty, 0);
+  requestEvents.inc({ status: "created" });
+  requestValue.observe(totalValue);
+  lastRequestItems.set(totalItems);
   req.session.cart = {};
   const student = await dbGet(
     `SELECT full_name, student_id, faculty, course, group_name, phone
@@ -783,6 +946,32 @@ app.get("/admin/logs", requireAuth("admin"), asyncHandler(async (req, res) => {
   res.render("admin/logs", { logs });
 }));
 
+app.get("/admin/admins", requireAuth("admin"), asyncHandler(async (req, res) => {
+  const admins = await dbAll(
+    `SELECT id, username, full_name, public_id, created_at
+     FROM admins
+     ORDER BY id`
+  );
+  res.render("admin/admins", { admins });
+}));
+
+app.post("/admin/admins/:id/update", requireAuth("admin"), asyncHandler(async (req, res) => {
+  const adminId = Number(req.params.id);
+  if (adminId !== req.session.user.id) {
+    setFlash(req, "error", "You can only update your own name.");
+    return res.redirect("/admin/admins");
+  }
+  const fullName = req.body.fullName?.trim();
+  if (!fullName) {
+    setFlash(req, "error", "Enter full name.");
+    return res.redirect("/admin/admins");
+  }
+
+  await dbRun("UPDATE admins SET full_name = ? WHERE id = ?", [fullName, adminId]);
+  setFlash(req, "success", "Admin name updated.");
+  res.redirect("/admin/admins");
+}));
+
 app.get("/admin/requests/:id", requireAuth("admin"), asyncHandler(async (req, res) => {
   const requestId = Number(req.params.id);
   const request = await getRequestWithItems(requestId);
@@ -832,6 +1021,7 @@ app.post("/admin/requests/:id/approve", requireAuth("admin"), asyncHandler(async
   });
 
   await logAdminAction(req.session.user.id, "approve", requestId, "Request approved");
+  requestEvents.inc({ status: "approved" });
   setFlash(req, "success", "Request approved.");
   res.redirect(`/admin/requests/${requestId}`);
 }));
@@ -860,6 +1050,7 @@ app.post("/admin/requests/:id/reject", requireAuth("admin"), asyncHandler(async 
   );
 
   await logAdminAction(req.session.user.id, "reject", requestId, rejectReason);
+  requestEvents.inc({ status: "rejected" });
   setFlash(req, "success", "Request rejected.");
   res.redirect(`/admin/requests/${requestId}`);
 }));
@@ -875,14 +1066,28 @@ app.post("/admin/requests/:id/issue", requireAuth("admin"), asyncHandler(async (
     return res.redirect(`/admin/requests/${requestId}`);
   }
 
+  let issuedByName = req.session.user?.name || null;
+  if (!issuedByName) {
+    const admin = await dbGet("SELECT full_name FROM admins WHERE id = ?", [req.session.user.id]);
+    issuedByName = admin?.full_name || null;
+  }
+  const adminRow = await dbGet("SELECT public_id FROM admins WHERE id = ?", [req.session.user.id]);
+  if (!adminRow?.public_id) {
+    await dbRun(
+      "UPDATE admins SET public_id = ? WHERE id = ?",
+      [generateAdminPublicId(), req.session.user.id]
+    );
+  }
+
   await dbRun(
     `UPDATE requests
-     SET status = ?, issued_at = ?
+     SET status = ?, issued_at = ?, issued_by_admin_id = ?, issued_by_name = ?
      WHERE id = ?`,
-    ["issued", nowISO(), requestId]
+    ["issued", nowISO(), req.session.user.id, issuedByName, requestId]
   );
 
   await logAdminAction(req.session.user.id, "issue", requestId, "Modules issued");
+  requestEvents.inc({ status: "issued" });
   setFlash(req, "success", "Status updated to Issued.");
   res.redirect(`/admin/requests/${requestId}`);
 }));
@@ -915,6 +1120,7 @@ app.post("/admin/requests/:id/return", requireAuth("admin"), asyncHandler(async 
   });
 
   await logAdminAction(req.session.user.id, "return", requestId, "Modules returned");
+  requestEvents.inc({ status: "returned" });
   setFlash(req, "success", "Status updated to Returned.");
   res.redirect(`/admin/requests/${requestId}`);
 }));
@@ -986,8 +1192,71 @@ app.get("/admin/modules", requireAuth("admin"), asyncHandler(async (req, res) =>
   });
 }));
 
+app.post("/admin/modules/import", requireAuth("admin"), uploadSpreadsheet, asyncHandler(async (req, res) => {
+  if (!req.file) {
+    setFlash(req, "error", "Select a .xlsx, .xls, or .csv file to import.");
+    return res.redirect("/admin/modules");
+  }
+
+  let workbook;
+  try {
+    workbook = xlsx.read(req.file.buffer, { type: "buffer" });
+  } catch (err) {
+    console.error("Spreadsheet parse error", err);
+    setFlash(req, "error", "Failed to read the spreadsheet. Make sure the file is valid.");
+    return res.redirect("/admin/modules");
+  }
+
+  const sheetName = workbook.SheetNames[0];
+  if (!sheetName) {
+    setFlash(req, "error", "Spreadsheet has no sheets.");
+    return res.redirect("/admin/modules");
+  }
+
+  const sheet = workbook.Sheets[sheetName];
+  const rows = xlsx.utils.sheet_to_json(sheet, { defval: "" });
+  if (!rows.length) {
+    setFlash(req, "error", "Spreadsheet is empty.");
+    return res.redirect("/admin/modules");
+  }
+
+  const { items, errors, skippedEmpty } = parseModuleImportRows(rows);
+  if (!items.length) {
+    const errorPreview = errors.slice(0, 3).join(" ");
+    setFlash(
+      req,
+      "error",
+      errorPreview ? `No valid rows. ${errorPreview}` : "No valid rows to import."
+    );
+    return res.redirect("/admin/modules");
+  }
+
+  await withTransaction(async (tx) => {
+    for (const item of items) {
+      await tx.query(
+        `INSERT INTO modules (name, category, description, available_qty, is_active, price, owner_type)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [item.name, item.category, item.description, item.qty, item.isActive, item.price, item.ownerType]
+      );
+    }
+  });
+
+  let message = `Imported ${items.length} module(s).`;
+  const skipped = errors.length + skippedEmpty;
+  if (skipped > 0) {
+    message += ` Skipped ${skipped} row(s).`;
+  }
+  if (errors.length) {
+    message += ` First issues: ${errors.slice(0, 3).join(" ")}`;
+  }
+
+  setFlash(req, "success", message);
+  res.redirect("/admin/modules");
+}));
+
+
 app.post("/admin/modules/create", requireAuth("admin"), asyncHandler(async (req, res) => {
-  const { name, category, description, availableQty, isActive, price } = req.body;
+  const { name, category, description, availableQty, isActive, price, ownerType } = req.body;
   if (!name?.trim()) {
     setFlash(req, "error", "Enter module name.");
     return res.redirect("/admin/modules");
@@ -1004,17 +1273,19 @@ app.post("/admin/modules/create", requireAuth("admin"), asyncHandler(async (req,
     setFlash(req, "error", "Invalid module cost.");
     return res.redirect("/admin/modules");
   }
+  const owner = ownerType === "university" ? "university" : "club";
 
   await dbRun(
-    `INSERT INTO modules (name, category, description, available_qty, is_active, price)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO modules (name, category, description, available_qty, is_active, price, owner_type)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
       name.trim(),
       category?.trim() || null,
       description?.trim() || "",
       qty,
       Boolean(isActive),
-      priceValue
+      priceValue,
+      owner
     ]
   );
 
@@ -1024,7 +1295,7 @@ app.post("/admin/modules/create", requireAuth("admin"), asyncHandler(async (req,
 
 app.post("/admin/modules/:id/update", requireAuth("admin"), asyncHandler(async (req, res) => {
   const moduleId = Number(req.params.id);
-  const { name, category, description, availableQty, isActive, price } = req.body;
+  const { name, category, description, availableQty, isActive, price, ownerType } = req.body;
   const qty = Number(availableQty || 0);
   if (!name?.trim()) {
     setFlash(req, "error", "Name cannot be empty.");
@@ -1040,10 +1311,11 @@ app.post("/admin/modules/:id/update", requireAuth("admin"), asyncHandler(async (
     setFlash(req, "error", "Invalid module cost.");
     return res.redirect("/admin/modules");
   }
+  const owner = ownerType === "university" ? "university" : "club";
 
   await dbRun(
     `UPDATE modules
-     SET name = ?, category = ?, description = ?, available_qty = ?, is_active = ?, price = ?
+     SET name = ?, category = ?, description = ?, available_qty = ?, is_active = ?, price = ?, owner_type = ?
      WHERE id = ?`,
     [
       name.trim(),
@@ -1052,6 +1324,7 @@ app.post("/admin/modules/:id/update", requireAuth("admin"), asyncHandler(async (
       qty,
       Boolean(isActive),
       priceValue,
+      owner,
       moduleId
     ]
   );
@@ -1084,6 +1357,7 @@ async function initDb() {
       username TEXT NOT NULL UNIQUE,
       full_name TEXT NOT NULL,
       password_hash TEXT NOT NULL,
+      public_id TEXT UNIQUE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
     `CREATE TABLE IF NOT EXISTS modules (
@@ -1093,7 +1367,9 @@ async function initDb() {
       description TEXT,
       available_qty INTEGER NOT NULL DEFAULT 0,
       is_active BOOLEAN NOT NULL DEFAULT true,
-      price NUMERIC(12,2) NOT NULL DEFAULT 0
+      price NUMERIC(12,2) NOT NULL DEFAULT 0,
+      owner_type TEXT NOT NULL DEFAULT 'club',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
     `CREATE TABLE IF NOT EXISTS requests (
       id SERIAL PRIMARY KEY,
@@ -1106,6 +1382,8 @@ async function initDb() {
       decided_by_admin_id INTEGER REFERENCES admins(id),
       reject_reason TEXT,
       issued_at TIMESTAMPTZ,
+      issued_by_admin_id INTEGER REFERENCES admins(id),
+      issued_by_name TEXT,
       returned_at TIMESTAMPTZ
     )`,
     `CREATE TABLE IF NOT EXISTS request_items (
@@ -1114,8 +1392,13 @@ async function initDb() {
       module_id INTEGER NOT NULL REFERENCES modules(id),
       qty INTEGER NOT NULL
     )`,
+    `ALTER TABLE admins ADD COLUMN IF NOT EXISTS public_id TEXT UNIQUE`,
     `ALTER TABLE modules ADD COLUMN IF NOT EXISTS category TEXT`,
     `ALTER TABLE modules ADD COLUMN IF NOT EXISTS price NUMERIC(12,2) DEFAULT 0`,
+    `ALTER TABLE modules ADD COLUMN IF NOT EXISTS owner_type TEXT NOT NULL DEFAULT 'club'`,
+    `ALTER TABLE modules ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+    `ALTER TABLE requests ADD COLUMN IF NOT EXISTS issued_by_admin_id INTEGER REFERENCES admins(id)`,
+    `ALTER TABLE requests ADD COLUMN IF NOT EXISTS issued_by_name TEXT`,
     `CREATE TABLE IF NOT EXISTS audit_logs (
       id SERIAL PRIMARY KEY,
       admin_id INTEGER NOT NULL REFERENCES admins(id),
@@ -1147,32 +1430,72 @@ async function seedDb() {
     const username = process.env.ADMIN_USER || "admin";
     const password = process.env.ADMIN_PASS || "admin123";
     const passwordHash = bcrypt.hashSync(password, 10);
+    const publicId = generateAdminPublicId();
     await dbRun(
-      "INSERT INTO admins (username, full_name, password_hash, created_at) VALUES (?, ?, ?, ?)",
-      [username, "Administrator", passwordHash, nowISO()]
+      "INSERT INTO admins (username, full_name, password_hash, public_id, created_at) VALUES (?, ?, ?, ?, ?)",
+      [username, "Administrator", passwordHash, publicId, nowISO()]
     );
     console.log(
       `Created default admin: ${username} / ${password}. Change via ADMIN_USER/ADMIN_PASS env vars.`
     );
   }
 
-  const moduleRow = await dbGet("SELECT COUNT(*) as count FROM modules");
-  const moduleCount = moduleRow ? Number(moduleRow.count) : 0;
-  if (moduleCount === 0) {
-    const modules = [
-      ["Arduino Uno", "Controllers", "Microcontroller base board", 8, true, 120000],
-      ["Raspberry Pi 4", "Single-board computers", "Single-board computer", 4, true, 950000],
-      ["HC-SR04", "Sensors", "Ultrasonic distance sensor", 15, true, 35000],
-      ["MG996R", "Servo drives", "Servo motor", 10, true, 80000],
-      ["L298N", "Drivers", "Motor driver", 6, true, 60000]
-    ];
+  const testerUsername = process.env.ADMIN_TEST_USER || "admin2";
+  const testerPassword = process.env.ADMIN_TEST_PASS || "admin123";
+  const existingTester = await dbGet("SELECT id FROM admins WHERE username = ?", [testerUsername]);
+  if (!existingTester) {
+    const testerHash = bcrypt.hashSync(testerPassword, 10);
+    const testerPublicId = generateAdminPublicId();
+    await dbRun(
+      "INSERT INTO admins (username, full_name, password_hash, public_id, created_at) VALUES (?, ?, ?, ?, ?)",
+      [testerUsername, "Second Administrator", testerHash, testerPublicId, nowISO()]
+    );
+    console.log(`Created secondary admin: ${testerUsername} / ${testerPassword}.`);
+  }
 
-    for (const moduleItem of modules) {
-      await dbRun(
-        "INSERT INTO modules (name, category, description, available_qty, is_active, price) VALUES (?, ?, ?, ?, ?, ?)",
-        moduleItem
-      );
+  const adminsToUpdate = await dbAll(
+    "SELECT id FROM admins WHERE public_id IS NULL OR public_id = '' OR char_length(public_id) > 12 OR public_id NOT LIKE 'ADM-%'"
+  );
+  if (adminsToUpdate.length) {
+    for (const admin of adminsToUpdate) {
+      await dbRun("UPDATE admins SET public_id = ? WHERE id = ?", [generateAdminPublicId(), admin.id]);
     }
+  }
+
+  await dbRun("UPDATE modules SET owner_type = 'club' WHERE owner_type IS NULL OR owner_type = ''");
+
+  const modules = [
+    ["Arduino Uno", "Controllers", "Microcontroller base board", 12, true, 120000, "club"],
+    ["Arduino Nano", "Controllers", "Compact microcontroller board", 20, true, 90000, "club"],
+    ["ESP32 DevKit", "Controllers", "WiFi/Bluetooth MCU board", 15, true, 110000, "club"],
+    ["HC-SR04", "Sensors", "Ultrasonic distance sensor", 25, true, 35000, "club"],
+    ["L298N", "Drivers", "Motor driver", 10, true, 60000, "club"],
+    ["MG996R", "Servo drives", "Servo motor", 10, true, 80000, "club"],
+    ["Arduino Mega 2560", "Controllers", "Extended microcontroller board", 8, true, 170000, "university"],
+    ["Raspberry Pi 4", "Single-board computers", "Single-board computer", 4, true, 950000, "university"],
+    ["STM32 Blue Pill", "Controllers", "STM32F103 board", 12, true, 65000, "university"],
+    ["BME280", "Sensors", "Pressure and humidity sensor", 12, true, 70000, "university"],
+    ["DRV8825", "Drivers", "Stepper motor driver", 12, true, 65000, "university"],
+    ["OLED 0.96\" I2C", "Displays", "OLED display", 12, true, 80000, "university"],
+    ["ESP8266 NodeMCU", "Controllers", "WiFi MCU board", 10, true, 85000, "university"],
+    ["Raspberry Pi Pico", "Controllers", "RP2040 microcontroller board", 10, true, 75000, "university"],
+    ["RFID RC522", "Sensors", "RFID reader module", 12, true, 55000, "university"],
+    ["MPU-6050", "Sensors", "6-axis gyro/accel sensor", 12, true, 45000, "university"],
+    ["GPS NEO-6M", "Sensors", "GPS receiver module", 8, true, 120000, "university"],
+    ["TFT 1.8\" SPI", "Displays", "TFT color display", 8, true, 90000, "university"],
+    ["Relay Module 4CH", "Drivers", "4-channel relay module", 10, true, 70000, "university"],
+    ["A4988", "Drivers", "Stepper motor driver", 10, true, 50000, "university"],
+    ["NEMA17 Stepper Motor", "Motors", "Stepper motor", 6, true, 180000, "university"],
+    ["12V 5A Power Supply", "Power", "DC power adapter", 6, true, 120000, "university"]
+  ];
+
+  for (const moduleItem of modules) {
+      await dbRun(
+        `INSERT INTO modules (name, category, description, available_qty, is_active, price, owner_type)
+       SELECT ?, ?, ?, ?, ?, ?, ?
+       WHERE NOT EXISTS (SELECT 1 FROM modules WHERE name = ?)`,
+        [...moduleItem, moduleItem[0]]
+      );
   }
 }
 
@@ -1185,6 +1508,20 @@ function uploadPhoto(req, res, next) {
           : err.message || "Photo upload error.";
       setFlash(req, "error", message);
       return res.redirect("/register");
+    }
+    next();
+  });
+}
+
+function uploadSpreadsheet(req, res, next) {
+  spreadsheetUpload.single("file")(req, res, (err) => {
+    if (err) {
+      const message =
+        err.code === "LIMIT_FILE_SIZE"
+          ? "Spreadsheet must be 5MB or less."
+          : err.message || "Spreadsheet upload error.";
+      setFlash(req, "error", message);
+      return res.redirect("/admin/modules");
     }
     next();
   });
@@ -1240,6 +1577,161 @@ function parsePrice(value) {
   const amount = Number(normalized);
   if (!Number.isFinite(amount)) return null;
   return amount;
+}
+
+function generateAdminPublicId() {
+  return `ADM-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+}
+
+const moduleImportHeaders = {
+  name: ["name", "module", "module name", "modulename", "item", "название", "наименование"],
+  category: ["category", "type", "group", "категория"],
+  description: ["description", "desc", "details", "описание"],
+  owner: ["owner", "ownership", "belonging", "source", "принадлежность", "владелец"],
+  qty: [
+    "available_qty",
+    "available qty",
+    "availableqty",
+    "qty",
+    "quantity",
+    "stock",
+    "остаток",
+    "количество"
+  ],
+  price: [
+    "price",
+    "cost",
+    "compensation",
+    "damage",
+    "damage compensation",
+    "damage_compensation",
+    "damagecompensation",
+    "стоимость",
+    "цена",
+    "компенсация"
+  ],
+  active: ["is_active", "isactive", "active", "status", "enabled", "активен", "доступен"]
+};
+
+function normalizeHeader(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function getRowValue(normalizedRow, aliases) {
+  for (const alias of aliases) {
+    const key = normalizeHeader(alias);
+    if (Object.prototype.hasOwnProperty.call(normalizedRow, key)) {
+      return normalizedRow[key];
+    }
+  }
+  return undefined;
+}
+
+function parseBooleanValue(raw) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw === "boolean") return raw;
+  const value = String(raw).trim().toLowerCase();
+  if (!value) return null;
+  if (["1", "true", "yes", "y", "active", "enabled", "да", "активен", "on"].includes(value)) {
+    return true;
+  }
+  if (["0", "false", "no", "n", "inactive", "disabled", "нет", "неактивен", "off"].includes(value)) {
+    return false;
+  }
+  return null;
+}
+
+function parseIntegerValue(raw, defaultValue) {
+  if (raw === undefined || raw === null || raw === "") return defaultValue;
+  const normalized = String(raw).replace(",", ".").trim();
+  const numberValue = Number(normalized);
+  if (!Number.isFinite(numberValue) || !Number.isInteger(numberValue)) return null;
+  return numberValue;
+}
+
+function parseOwnerValue(raw) {
+  if (raw === undefined || raw === null || raw === "") return "club";
+  const value = String(raw).trim().toLowerCase();
+  if (["university", "uni", "univ", "университет", "вуз", "university property"].includes(value)) {
+    return "university";
+  }
+  if (["club", "roboclub", "клуб", "robo club"].includes(value)) {
+    return "club";
+  }
+  return null;
+}
+
+function parseModuleImportRows(rows) {
+  const items = [];
+  const errors = [];
+  let skippedEmpty = 0;
+
+  rows.forEach((row, index) => {
+    const rowNumber = index + 2;
+    const normalizedRow = {};
+    Object.keys(row || {}).forEach((key) => {
+      normalizedRow[normalizeHeader(key)] = row[key];
+    });
+
+    const hasValues = Object.values(normalizedRow).some((value) => String(value).trim() !== "");
+    if (!hasValues) {
+      skippedEmpty += 1;
+      return;
+    }
+
+    const nameRaw = getRowValue(normalizedRow, moduleImportHeaders.name);
+    const name = String(nameRaw || "").trim();
+    if (!name) {
+      errors.push(`Row ${rowNumber}: missing module name.`);
+      return;
+    }
+
+    const categoryRaw = getRowValue(normalizedRow, moduleImportHeaders.category);
+    const descriptionRaw = getRowValue(normalizedRow, moduleImportHeaders.description);
+    const ownerRaw = getRowValue(normalizedRow, moduleImportHeaders.owner);
+    const ownerType = parseOwnerValue(ownerRaw);
+    if (ownerType === null) {
+      errors.push(`Row ${rowNumber}: invalid owner type.`);
+      return;
+    }
+
+    const qtyRaw = getRowValue(normalizedRow, moduleImportHeaders.qty);
+    const qty = parseIntegerValue(qtyRaw, 0);
+    if (qty === null || qty < 0) {
+      errors.push(`Row ${rowNumber}: invalid quantity.`);
+      return;
+    }
+
+    const priceRaw = getRowValue(normalizedRow, moduleImportHeaders.price);
+    const priceValue = parsePrice(priceRaw);
+    if (priceValue === null || priceValue < 0) {
+      errors.push(`Row ${rowNumber}: invalid price.`);
+      return;
+    }
+
+    const activeRaw = getRowValue(normalizedRow, moduleImportHeaders.active);
+    let isActive = true;
+    if (activeRaw !== undefined && activeRaw !== null && String(activeRaw).trim() !== "") {
+      const parsed = parseBooleanValue(activeRaw);
+      if (parsed === null) {
+        errors.push(`Row ${rowNumber}: invalid is_active value.`);
+        return;
+      }
+      isActive = parsed;
+    }
+
+    items.push({
+      name,
+      category: categoryRaw ? String(categoryRaw).trim() : null,
+      description: descriptionRaw ? String(descriptionRaw).trim() : "",
+      qty,
+      price: priceValue,
+      isActive,
+      ownerType
+    });
+  });
+
+  return { items, errors, skippedEmpty };
 }
 
 function generateNumericCode(length) {
@@ -1478,6 +1970,18 @@ function requireAuth(role) {
   };
 }
 
+function requireAnyAuth(roles = []) {
+  return (req, res, next) => {
+    if (!req.session.user) {
+      return res.redirect("/login");
+    }
+    if (roles.length && !roles.includes(req.session.user.role)) {
+      return res.redirect("/");
+    }
+    next();
+  };
+}
+
 function getCart(req) {
   if (!req.session.cart) {
     req.session.cart = {};
@@ -1565,9 +2069,21 @@ async function generateRequestNumber() {
 
 async function getRequestWithItems(requestId) {
   const request = await dbGet(
-    `SELECT r.*, s.full_name, s.student_id AS student_code, s.faculty, s.course, s.group_name, s.phone, s.photo_url
+    `SELECT r.*,
+        s.full_name,
+        s.student_id AS student_code,
+        s.faculty,
+        s.course,
+        s.group_name,
+        s.phone,
+        s.photo_url,
+        da.full_name AS decided_by_name,
+        ia.full_name AS issued_by_admin_name,
+        ia.public_id AS issued_by_admin_public_id
      FROM requests r
      JOIN students s ON s.id = r.student_id
+     LEFT JOIN admins da ON da.id = r.decided_by_admin_id
+     LEFT JOIN admins ia ON ia.id = r.issued_by_admin_id
      WHERE r.id = ?`,
     [requestId]
   );
@@ -1700,61 +2216,31 @@ async function migrateRussianModuleText() {
      WHERE name IN ('Arduino Uno','Raspberry Pi 4','HC-SR04','MG996R','L298N')`
   );
 }
+
+app.use((err, req, res, next) => {
+  logEvent("error", "unhandled_error", {
+    request_id: req.requestId || null,
+    path: req.originalUrl,
+    error: err.message,
+    stack: err.stack
+  });
+  if (res.headersSent) {
+    return next(err);
+  }
+  res.status(500).send("Something went wrong. Please try again later.");
+});
+
 async function startServer() {
   await initDb();
   await migrateRussianModuleText();
   await seedDb();
   const port = process.env.PORT || 3000;
   app.listen(port, () => {
-    console.log(`Server running on port ${port}`);
+    logEvent("info", "server_started", { port });
   });
 }
 
 startServer().catch((err) => {
-  console.error("Startup failed", err);
+  logEvent("error", "startup_failed", { error: err.message, stack: err.stack });
   process.exit(1);
 });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

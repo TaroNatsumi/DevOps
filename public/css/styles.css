@@ -149,6 +149,13 @@ p {
   gap: 16px;
 }
 
+.content__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .meta {
   color: var(--muted);
   font-size: 14px;
@@ -270,6 +277,10 @@ p {
   align-items: start;
 }
 
+.catalog-layout--admin {
+  grid-template-columns: 260px 1fr 320px;
+}
+
 .catalog-main {
   min-width: 0;
 }
@@ -333,6 +344,165 @@ p {
 
 .module__price {
   font-size: 14px;
+}
+
+.module-grid {
+  align-items: stretch;
+}
+
+.module-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: rgba(17, 22, 32, 0.92);
+  box-shadow: var(--glow);
+  min-height: 390px;
+  font-size: 15px;
+}
+
+.module-card__media {
+  position: relative;
+  height: 180px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.module-card__media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.18), transparent 60%);
+  pointer-events: none;
+}
+
+.module-card__tag {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  background: rgba(11, 13, 18, 0.75);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  z-index: 1;
+}
+
+.module-card__icon {
+  width: 80px;
+  height: 80px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 22px;
+  letter-spacing: 0.18em;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
+  position: relative;
+  z-index: 1;
+}
+
+.module-card__body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+
+.module-card__title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.module-card__title-row h3 {
+  font-size: 21px;
+  margin: 0;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.module-card__desc {
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.65;
+  min-height: 52px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.module-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.module-card__price {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 18px;
+}
+
+.module-card__price span {
+  font-size: 13px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.module-card__actions {
+  margin-top: auto;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.module-card__actions input {
+  width: 86px;
+  text-align: center;
+  font-size: 15px;
+  padding: 10px 12px;
+}
+
+.module-card__actions .button {
+  flex: 1;
+  font-size: 12px;
+}
+
+.module-card--admin {
+  min-height: 400px;
+}
+
+.panel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: sticky;
+  top: 120px;
+  align-self: start;
+  max-height: calc(100vh - 160px);
+  overflow: auto;
 }
 
 .admin-modules-top {
@@ -474,6 +644,43 @@ p {
   min-width: 180px;
 }
 
+.filters-form input,
+.filters-form select {
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(145deg, rgba(9, 12, 18, 0.75), rgba(14, 19, 30, 0.85));
+  font-size: 18px;
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.02),
+    0 12px 24px rgba(8, 12, 20, 0.35);
+}
+
+.filters-form input::placeholder {
+  color: rgba(154, 165, 187, 0.8);
+}
+
+.filters-form select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239aa5bb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  padding-right: 46px;
+}
+
+.filters-form input:focus,
+.filters-form select:focus {
+  outline: none;
+  border-color: rgba(76, 201, 240, 0.6);
+  box-shadow: 0 0 0 3px rgba(76, 201, 240, 0.15),
+    0 12px 24px rgba(8, 12, 20, 0.35);
+}
+
+.filters-form .filter-group .check {
+  font-size: 17px;
+  letter-spacing: 0.08em;
+}
+
 .filter-actions {
   display: flex;
   gap: 10px;
@@ -527,6 +734,25 @@ select {
   font-family: "Manrope", sans-serif;
   background: rgba(11, 13, 18, 0.6);
   color: var(--text);
+}
+
+/* Make filter inputs/labels larger and more readable (catalog + admin) */
+.filters-form .field-label,
+.filters-form label {
+  font-size: 15px;
+  letter-spacing: 0.16em;
+}
+
+.filters-form input,
+.filters-form select {
+  padding: 12px 14px;
+  border-radius: 16px;
+  font-size: 18px;
+}
+
+.filters-form .check {
+  font-size: 17px;
+  letter-spacing: 0.08em;
 }
 
 input[type="file"] {
@@ -935,10 +1161,17 @@ textarea {
 }
 
 .student-card {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.student-card__info {
+  flex: 1;
+  min-width: 260px;
+  display: grid;
+  gap: 12px;
 }
 
 .student-card__photo {
@@ -969,15 +1202,22 @@ textarea {
 }
 
 .student-card__name {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 600;
   margin-bottom: 8px;
 }
 
 .key-values {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;
+}
+
+.key-values > div {
+  background: rgba(11, 13, 18, 0.6);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
 }
 
 .key-values span {
@@ -1026,9 +1266,27 @@ textarea {
     grid-template-columns: 1fr;
   }
 
+  .catalog-layout--admin .panel--sidebar {
+    order: -2;
+  }
+
+  .catalog-layout--admin .panel-stack {
+    order: -1;
+  }
+
+  .catalog-layout--admin .catalog-main {
+    order: 0;
+  }
+
   .panel--sidebar,
-  .panel--details {
+  .panel--details,
+  .panel-stack {
     position: static;
+  }
+
+  .panel-stack {
+    max-height: none;
+    overflow: visible;
   }
 
   .cart-layout {
@@ -1086,13 +1344,3 @@ textarea {
     padding: 24px;
   }
 }
-
-
-
-
-
-
-
-
-
-

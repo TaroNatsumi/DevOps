@@ -63,6 +63,10 @@
               <div><%= formatDate(request.issued_at) %></div>
             </div>
             <div>
+              <div class="muted">Issued by</div>
+              <div><%= request.issued_by_name || request.issued_by_admin_name || 'N/A' %></div>
+            </div>
+            <div>
               <div class="muted">Returned</div>
               <div><%= formatDate(request.returned_at) %></div>
             </div>

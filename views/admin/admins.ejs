@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+  <%- include('../partials/head', { title: 'Admins' }) %>
+  <body>
+    <div class="page">
+      <%- include('../partials/header') %>
+      <main class="content">
+        <div class="content__header">
+          <div>
+            <h2>Admins</h2>
+            <div class="meta">Manage admin names and IDs</div>
+          </div>
+          <div class="meta">Total: <strong><%= admins.length %></strong></div>
+        </div>
+        <%- include('../partials/flash') %>
+
+        <% if (!admins.length) { %>
+          <div class="empty">
+            <p>No admins found.</p>
+          </div>
+        <% } else { %>
+          <section class="panel">
+            <div class="panel__title">Admin list</div>
+            <div class="table">
+              <div class="table__row table__row--head">
+                <div>ID</div>
+                <div>Username</div>
+                <div>Full name</div>
+                <div>Created</div>
+                <div></div>
+              </div>
+              <% admins.forEach(admin => { %>
+                <div class="table__row">
+                  <div><strong><%= admin.public_id || 'N/A' %></strong></div>
+                  <div><%= admin.username %></div>
+                  <div><%= admin.full_name %></div>
+                  <div><%= formatDate(admin.created_at) %></div>
+                  <div>
+                    <% if (user && user.id === admin.id) { %>
+                      <details class="details details--edit">
+                        <summary>Edit</summary>
+                        <div class="edit-card">
+                          <form class="form form--compact form--grid" action="/admin/admins/<%= admin.id %>/update" method="POST">
+                            <div class="form__row form__row--full">
+                              <label>Full name</label>
+                              <input name="fullName" value="<%= admin.full_name %>" required />
+                            </div>
+                            <div class="form__row form__row--full">
+                              <button class="button button--small" type="submit">Save</button>
+                            </div>
+                          </form>
+                        </div>
+                      </details>
+                    <% } else { %>
+                      <span class="muted">No access</span>
+                    <% } %>
+                  </div>
+                </div>
+              <% }) %>
+            </div>
+          </section>
+        <% } %>
+      </main>
+      <%- include('../partials/footer') %>
+    </div>
+  </body>
+</html>

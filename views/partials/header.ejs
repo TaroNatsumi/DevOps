@@ -6,6 +6,8 @@
   <nav class="nav">
     <% if (user && user.role === "student") { %>
       <a class="nav__link" href="/catalog">Catalog</a>
+      <a class="nav__link" href="/catalog/university">University modules</a>
+      <a class="nav__link" href="/catalog/club">RoboClub modules</a>
       <a class="nav__link" href="/cart">Cart (<span data-cart-count><%= cartCount %></span>)</a>
       <a class="nav__link" href="/requests">My requests</a>
       <a class="nav__link" href="/policy">Policy</a>
@@ -15,6 +17,9 @@
     <% } else if (user && user.role === "admin") { %>
       <a class="nav__link" href="/admin/requests">Requests</a>
       <a class="nav__link" href="/admin/modules">Catalog</a>
+      <a class="nav__link" href="/catalog/university">University modules</a>
+      <a class="nav__link" href="/catalog/club">RoboClub modules</a>
+      <a class="nav__link" href="/admin/admins">Admins</a>
       <a class="nav__link" href="/admin/logs">Logs</a>
       <a class="nav__link" href="/policy">Policy</a>
       <form class="nav__form" action="/logout" method="POST">
